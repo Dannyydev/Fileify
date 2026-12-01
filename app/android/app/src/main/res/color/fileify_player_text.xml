@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texte des pastilles : blanc au repos, noir sur fond blanc au focus. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:color="#FF000000" android:state_focused="true" />
+  <item android:color="#FFFFFFFF" />
+</selector>

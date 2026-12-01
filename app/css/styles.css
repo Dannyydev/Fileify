@@ -1,0 +1,821 @@
+/* Fileify — vraie app Smart TV (10-foot UI) : plein écran, bord à bord, aucun conteneur centré */
+html{font-size:clamp(14px,min(1.48vw,2.5vh),60px);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:root{
+  --bg:#050506; --text:#f5f5f7; --muted:#a1a1a6;
+  --glass:rgba(255,255,255,.06); --stroke:rgba(255,255,255,.10); --stroke-soft:rgba(255,255,255,.06);
+  --ease:cubic-bezier(.22,.9,.28,1);
+  --pad:clamp(1rem,3vw,4.5rem); --gap:.8rem;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+/* Aucune barre de défilement à l'écran : sur une TV on se déplace au focus,
+   une barre à droite ne sert à rien et casse le bord-à-bord.
+   `display:none` est la seule forme respectée par les WebView Android
+   anciennes (elles ignoraient `width:0` et peignaient quand même la barre). */
+::-webkit-scrollbar{display:none!important;width:0;height:0;background:transparent}
+::-webkit-scrollbar-thumb,::-webkit-scrollbar-track{display:none!important;background:transparent}
+*{scrollbar-width:none;-ms-overflow-style:none}
+body{background:var(--bg);color:var(--text);overflow:hidden;font-size:1rem;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-font-smoothing:antialiased}
+.hidden{display:none!important}
+.muted{color:var(--muted)} .center{text-align:center;margin-top:1.2rem}
+.glass{background:var(--glass);border:1px solid var(--stroke)}
+
+/* --- boutons --- */
+button{font:inherit;color:#fff;background:#000;border:1px solid rgba(255,255,255,.22);border-radius:999px;padding:.45rem 1rem;cursor:pointer;transition:background .15s,color .15s,border-color .15s}
+.btn-primary{background:#000;color:#fff;border-color:rgba(255,255,255,.30);font-weight:700}
+/* Boutons : noir sur blanc au repos, inversion au focus. Le bouton
+   principal se distingue par son libellé en gras et un liseré plus clair,
+   jamais par un anneau coloré. */
+.btn-primary:hover{background:#1a1a1f;color:#fff}
+.btn-primary:focus{background:#fff;color:#000}
+.btn-primary:focus{outline:none;background:#fff;color:#000;box-shadow:none}
+.btn-primary:disabled{opacity:.3}
+.btn-ghost{background:#000}
+.btn-lg{padding:.5rem 1.2rem;font-size:.95rem;min-height:2.5rem;min-width:2.5rem}
+/* `position:relative` est posé une fois pour toutes, PAS au focus : au focus
+   il écrasait le `position:absolute` de l'engrenage des réglages, qui sortait
+   de l'écran (visible à moitié dans le coin haut-gauche). */
+.focusable{position:relative;transition:box-shadow .15s,background .15s,border-color .15s,color .15s}
+/* Focus TV : inversion vidéo (fond blanc, texte noir), JAMAIS de zoom ni
+   d'anneau — un anneau débordait sur le voisin et le rouge attirait l'œil. */
+/* La vignette a son propre anneau (sur l'affiche) : le halo générique
+   ajoutait un second cadre autour du texte, façon « boîte ». */
+.focusable:focus:not(.card):not(.ep-card){outline:none;box-shadow:none;background:#fff;color:#000;z-index:3}
+.focusable:focus:not(.card):not(.ep-card) :is(strong,small,span,svg){color:#000}
+
+/* --- écrans : 100dvh, aucun max-width, aucun centrage --- */
+.screen{position:fixed;inset:0;overflow-y:auto;overflow-x:hidden}
+h1{font-size:1.6rem;font-weight:700;letter-spacing:-.025em}
+h2{font-size:1.8rem;font-weight:700;letter-spacing:-.025em;line-height:1.08}
+
+/* --- setup : un seul conteneur, rail de sources + navigation --- */
+.screen-setup{position:fixed;inset:0;display:flex;height:100dvh;overflow:hidden;padding:6vh var(--pad) 3vh}
+.screen-setup::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(56.25rem 32.5rem at 12% -10%,rgba(255,255,255,.07),transparent 65%),radial-gradient(43.75rem 26.25rem at 102% 110%,rgba(255,43,43,.06),transparent 65%)}
+.screen-setup > *{position:relative;z-index:1;min-width:0}
+.setup-shell{display:grid;grid-template-columns:minmax(15rem,18.5rem) minmax(0,1fr);flex:1;min-height:0;background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.018));border:1px solid var(--stroke-soft);border-radius:1.2rem;box-shadow:0 26px 60px rgba(0,0,0,.35);overflow:hidden}
+.setup-rail{display:flex;flex-direction:column;gap:.9rem;min-height:0;overflow-y:auto;padding:1rem 1.1rem 1.1rem;border-right:1px solid var(--stroke-soft);background:rgba(255,255,255,.018)}
+.setup-title{font-size:1.55rem;line-height:1.12;font-weight:700;letter-spacing:-.025em;color:#fff;text-wrap:balance}
+.source-row{display:grid;grid-template-columns:1fr;gap:.5rem}
+.source-tile{display:flex;align-items:center;gap:.7rem;min-height:4.1rem;padding:.65rem .75rem;border-radius:.85rem;border:1px solid var(--stroke-soft);background:#0a0a0d;text-align:left;transition:background .15s,border-color .15s,color .15s}
+.source-tile:hover{background:#15151a;border-color:var(--stroke)}
+.source-tile.active{background:#101014;border-color:rgba(255,255,255,.24);box-shadow:inset 3px 0 0 #ff2b2b}
+.source-tile:focus{background:#fff;color:#000;box-shadow:none}
+.screen-setup .source-tile.active:focus{box-shadow:inset 3px 0 0 #ff2b2b}
+.source-tile:focus .source-icon{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.2);color:#000}
+.source-icon{width:2.35rem;height:2.35rem;border-radius:.65rem;display:grid;place-items:center;flex:0 0 auto;background:rgba(255,255,255,.06);border:1px solid var(--stroke-soft);color:#e8e8ee}
+.source-icon svg{width:1.25rem;height:1.25rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.source-tile.active .source-icon{background:rgba(255,255,255,.11);color:#fff}
+.source-tile.active:focus .source-icon{background:rgba(0,0,0,.08);color:#000}
+.source-copy{display:grid;gap:.18rem;min-width:0}
+.source-copy strong{font-size:.94rem;font-weight:650;letter-spacing:-.01em;line-height:1.25}
+.setup-panel{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+.setup-panel-head{display:grid;gap:.3rem;padding:.85rem 1rem .7rem;border-bottom:1px solid var(--stroke-soft)}
+.breadcrumb{display:flex;align-items:center;gap:.6rem;min-width:0;font-size:.92rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.breadcrumb::before{content:"Emplacement";flex:0 0 auto;font-size:.62rem;font-weight:700;letter-spacing:.13em;text-transform:uppercase;color:var(--muted)}
+.browser-status{min-height:1.15rem;font-size:.78rem;line-height:1.35;color:var(--muted);overflow:hidden;text-overflow:ellipsis}
+.browser-list{display:grid;gap:.4rem;align-content:start;flex:1;min-height:0;overflow-y:auto;padding:.7rem 1rem .85rem}
+/* Lignes lisibles à 3 mètres et navigables uniquement à la télécommande */
+.browser-item{display:flex;align-items:center;gap:.7rem;width:100%;min-height:3.5rem;padding:.5rem .65rem;border-radius:.75rem;text-align:left;font-size:.95rem;background:#0a0a0d;border:1px solid var(--stroke-soft);transition:background .15s,border-color .15s,color .15s}
+.browser-item:hover{background:#15151a}
+.browser-item.selected{border-color:rgba(255,255,255,.55)}
+.browser-item:focus .bi-icon{background:rgba(0,0,0,.08);border-color:rgba(0,0,0,.2);color:#000}
+.browser-item:focus .browser-copy small{color:rgba(0,0,0,.62)}
+.browser-item:focus .bi-chevron{color:#000}
+.browser-item.auth-item{border-color:rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.035))}
+.browser-item.action-item{background:rgba(255,255,255,.03)}
+.bi-icon{width:1.9rem;height:1.9rem;flex:0 0 auto;border-radius:.55rem;display:grid;place-items:center;background:rgba(255,255,255,.06);border:1px solid var(--stroke-soft);color:#d7d7de}
+.bi-icon svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.browser-copy{display:grid;gap:.1rem;min-width:0;flex:1}
+.browser-copy strong{font-weight:650;font-size:.9rem;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.browser-copy small{font-size:.72rem;color:var(--muted);line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bi-chevron{flex:0 0 auto;margin-left:auto;color:var(--muted);font-size:1.25rem;line-height:1;opacity:.65}
+.browser-item:focus .bi-chevron{color:#fff;opacity:1}
+.browser-actions{display:flex;justify-content:flex-end;gap:.55rem;padding:.7rem 1rem .8rem;border-top:1px solid var(--stroke-soft)}
+.browser-actions:not(:has(> button:not(.hidden))){display:none}
+.browser-actions button{min-height:2.5rem;padding:.5rem 1.1rem;font-size:.9rem}
+@media (max-width:900px) and (orientation:portrait){
+  .screen-setup{display:block;height:auto;min-height:100dvh;overflow-y:auto;padding:4vh var(--pad)}
+  .setup-shell{grid-template-columns:1fr;height:auto;min-height:calc(100dvh - 8vh)}
+  .setup-rail{border-right:0;border-bottom:1px solid var(--stroke-soft);overflow:visible;padding:1rem}
+  .source-row{grid-template-columns:1fr 1fr}
+  .setup-panel{min-height:58vh}
+}
+@media (max-width:620px) and (orientation:portrait){.source-row{grid-template-columns:1fr}}
+
+/* --- accès réglages : dans le coin, mais solidaire du contenu (il défile) --- */
+/* Fond opaque plutôt qu'un flou : le `backdrop-filter` se recalculait à
+   chaque frame de défilement de la grille et rendait la navigation pâteuse. */
+
+/* --- réglages : catégories à gauche, contenu à droite --- */
+/* Plein écran par les quatre bords, sans dépendre de 100dvh : certaines
+   WebView/Chrome calculaient mal la hauteur et n'affichaient qu'un bandeau. */
+.screen-settings{position:fixed;top:0;right:0;bottom:0;left:0;display:block;width:100%;height:auto;min-height:100vh;padding:5.5vh var(--pad) 4vh;overflow-y:auto;background:radial-gradient(60rem 34rem at 10% -10%,rgba(255,255,255,.055),transparent 62%),var(--bg);z-index:50;scroll-padding-top:1rem}
+.settings-shell{width:min(74rem,100%);margin:0 auto;display:grid;grid-template-columns:clamp(11.5rem,19vw,15rem) minmax(0,1fr);gap:clamp(1.5rem,4.5vw,4rem);align-items:start}
+/* Le menu reste visible pendant que le contenu défile. */
+.settings-nav{position:sticky;top:0;display:grid;gap:.1rem;align-content:start;padding-top:.2rem}
+.settings-nav-title{font-size:1.5rem;letter-spacing:-.02em;padding:0 .9rem .8rem;margin-bottom:.5rem;border-bottom:1px solid rgba(255,255,255,.09)}
+.settings-tab{display:flex;align-items:center;gap:.6rem;width:100%;min-height:2.85rem;padding:.5rem .9rem;border:1px solid transparent;border-radius:.6rem;background:transparent;color:#9d9da6;font-size:.97rem;font-weight:500;text-align:left;justify-content:flex-start}
+.settings-tab::before{content:"";width:3px;height:1.05rem;border-radius:2px;background:transparent;flex:none}
+.settings-tab:hover{color:#fff}
+.settings-tab.is-active{color:#fff;background:rgba(255,255,255,.07)}
+.settings-tab.is-active::before{background:#fff}
+.settings-tab:focus::before{background:#000}
+
+.settings-body{min-width:0}
+.settings-page{display:grid;gap:1.5rem;align-content:start}
+.settings-page.hidden{display:none}
+.settings-page-head{display:grid;gap:.4rem}
+.settings-kicker{font-size:.68rem;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#8b8b95}
+.settings-page-head h2{font-size:1.85rem;letter-spacing:-.03em;line-height:1.1}
+.settings-lead{font-size:.92rem;line-height:1.5;color:var(--muted);max-width:58ch}
+/* Pas de cartes : des lignes séparées par un filet, le texte respire. */
+.settings-list{display:grid}
+.settings-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1.5rem;align-items:center;padding:1.1rem 0;border-top:1px solid rgba(255,255,255,.08)}
+.settings-row-text h3{font-size:1.02rem;font-weight:600;letter-spacing:-.01em}
+.settings-row-text p{font-size:.85rem;line-height:1.45;color:var(--muted);margin-top:.22rem;max-width:54ch}
+.settings-controls{display:flex;gap:.55rem;justify-content:flex-end;flex-wrap:wrap}
+.settings-controls button{min-height:2.85rem}
+.settings-controls [aria-pressed="true"]{background:rgba(255,255,255,.92);color:#0b0b0e;border-color:transparent}
+.settings-value{font-size:1.05rem;color:#fff;font-variant-numeric:tabular-nums;text-align:right}
+.settings-status{font-size:.86rem;line-height:1.45;color:#d2d2d9;max-width:58ch}
+.settings-status.is-error{color:#ffbe6b}
+@media (max-width:760px){
+  .settings-shell{grid-template-columns:1fr;gap:1.1rem}
+  .settings-nav{position:static;grid-auto-flow:column;grid-auto-columns:max-content;overflow-x:auto;padding-bottom:.4rem}
+  .settings-nav-title{display:none}
+  .settings-row{grid-template-columns:1fr;gap:.75rem}
+  .settings-controls{justify-content:flex-start}
+  .settings-value{text-align:left}
+}
+
+/* --- barre haute : UNE bande pleine largeur, plus d'ilot flottant --- */
+/* Avant : une pastille sombre centree et un engrenage isole dans le coin,
+   deux objets poses sur du noir. Ici : une seule bande qui s'estompe vers
+   le contenu, le nom de l'application a gauche, les rubriques au centre,
+   les reglages a droite, tout sur la meme ligne de base.
+   Pas de flou d'arriere-plan : il se recalculait a chaque frame de
+   defilement de la grille (navigation pateuse). */
+.home-bar{position:sticky;top:0;z-index:30;display:flex;align-items:center;
+  gap:clamp(.9rem,2.2vw,2.2rem);padding:1rem var(--pad) 1.5rem;
+  background:linear-gradient(180deg,rgba(6,7,9,.97) 0%,rgba(6,7,9,.9) 45%,rgba(6,7,9,.55) 76%,rgba(6,7,9,0) 100%);
+  pointer-events:none}
+.home-bar > *{pointer-events:auto}
+/* Onglets : du texte et un filet lumineux sous la rubrique active. Aucun fond
+   au repos : la bande structure la rangee, pas trois pilules empilees. */
+.home-nav{display:flex;align-items:center;gap:clamp(.2rem,.9vw,.85rem);min-width:0;overflow-x:auto;scrollbar-width:none}
+.home-nav::-webkit-scrollbar{display:none}
+.home-nav-tab{position:relative;min-height:2.6rem;padding:.5rem .9rem;border:0;background:transparent;
+  color:#a6a6af;font-size:.94rem;font-weight:650;letter-spacing:-.01em;white-space:nowrap;
+  transition:color .18s}
+/* Repère de sélection : un filet sous le libellé, jamais une pastille. */
+.home-nav-tab::after{content:"";position:absolute;left:50%;bottom:.26rem;height:2px;width:0;border-radius:2px;
+  background:#fff;transform:translateX(-50%);opacity:0;
+  transition:width .18s var(--ease),height .18s var(--ease),opacity .18s}
+.home-nav-tab:hover{color:#fff}
+.home-nav-tab:hover::after{width:45%;opacity:.6}
+.home-nav-tab.active{color:#fff}
+.home-nav-tab.active::after{width:calc(100% - 1.8rem);opacity:1}
+/* Focus télécommande : libellé blanc, filet plus épais et halo léger. Aucun
+   fond, donc plus de « gélule » blanche quand le focus passe dessus. */
+#home-nav .home-nav-tab:focus{outline:none;background:transparent;color:#fff;box-shadow:none;
+  text-shadow:0 0 14px rgba(255,255,255,.45)}
+#home-nav .home-nav-tab:focus::after{width:calc(100% - 1.8rem);height:3px;opacity:1;
+  box-shadow:0 0 10px rgba(255,255,255,.55)}
+/* Reglages : un bouton lisible, meme hauteur que les onglets, jamais un
+   cercle solitaire dans un coin. */
+.home-settings{display:inline-flex;align-items:center;gap:.5rem;margin-left:auto;
+  min-height:2.6rem;padding:.5rem .95rem;border:1px solid rgba(255,255,255,.18);border-radius:999px;
+  background:rgba(255,255,255,.05);color:#e4e4ea;font-size:.88rem;font-weight:600;white-space:nowrap}
+.home-settings svg{width:1rem;height:1rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.home-settings:hover{color:#fff;background:rgba(255,255,255,.12)}
+.home-settings:focus{outline:none;background:#fff;color:#000;border-color:#fff;box-shadow:none}
+
+/* --- grille : vignettes homogènes (6 colonnes sur une TV 1080p) --- */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(9.8rem,12.4vw,11.4rem),1fr));gap:clamp(.85rem,1.2vw,1.25rem);align-items:start;padding:1.1rem var(--pad) 2.8rem}
+
+/* --- rubriques : Films / Séries / Catégories --- */
+.sections{display:block}
+.shelf{scroll-margin-top:6rem}
+/* Titre de rubrique : filet d'accent, libellé, puis filet qui s'estompe. */
+.shelf-title{position:relative;z-index:6;margin:0;padding:1.5rem var(--pad) .35rem;display:flex;align-items:center;gap:.65rem;font-size:1.16rem;font-weight:700;letter-spacing:-.02em}
+.shelf-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(255,255,255,.16),rgba(255,255,255,0))}
+.shelf .grid{padding:.9rem var(--pad) 1.7rem}
+
+/* --- catégorie (contenu d'un dossier) --- */
+.screen-category{padding-top:2rem}
+.screen-title{position:relative;z-index:6;margin:0;padding:0 var(--pad) .4rem;font-size:1.35rem;font-weight:700}
+.screen-category .grid{padding-top:.4rem}
+
+/* --- série : hero, onglets et épisodes tiennent dans UN écran --- */
+/* Aucun défilement vertical : les onglets de saison restent visibles quand on
+   parcourt les épisodes, et la page ne saute plus d'une saison à l'autre. */
+.screen-series{background:var(--bg);display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+.screen-series .detail-backdrop{position:absolute;inset:0;background:#0a0a0c center 25%/cover no-repeat;z-index:0}
+.screen-series .detail-shade{position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,rgba(5,5,6,.52) 0%,rgba(5,5,6,.72) 45%,rgba(5,5,6,.95) 100%)}
+.screen-series .detail,.screen-series .series-browser{position:relative;z-index:1}
+/* La fiche série reprend la taille de la fiche film (affiche et titre larges) :
+   elle occupe tout l'espace au-dessus du sélecteur de saisons, tandis que la
+   ligne d'épisodes reste ancrée en bas de l'écran. */
+.series-browser{flex:0 0 auto;display:flex;flex-direction:column;padding:0 var(--pad) .8vh}
+.series-browser-head{display:flex;align-items:center;gap:1rem;margin-bottom:.1rem;flex:0 0 auto}
+.series-browser-head .season-tabs{padding-top:.1rem;padding-bottom:.2rem}
+/* Conteneur des saisons : une seule à l'écran, les autres restent montées. */
+.episode-wrap{flex:0 0 auto;height:auto;position:relative;overflow:hidden}
+/* Épisodes sur DEUX rangées qui remplissent la hauteur restante : une seule
+   rangée de petites cartes laissait un grand vide en bas. On pagine
+   horizontalement, jamais verticalement. */
+/* UNE seule rangée : deux rangées prenaient la moitié de l'écran et
+   obligeaient à sauter d'une colonne à l'autre au D-pad. Ici chaque flèche
+   gauche/droite fait défiler la liste d'un épisode, et la carte est plus
+   haute (donc plus de texte lisible). */
+.episode-pane{height:auto;display:grid;grid-auto-flow:column;grid-template-rows:auto;grid-auto-columns:clamp(10.5rem,17.5vw,13.5rem);gap:.6rem;align-content:start;justify-content:start;padding:.2rem .15rem .4rem;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-snap-type:x proximity}
+.episode-pane::-webkit-scrollbar{display:none}
+/* Vignettes compactes : une carte ne prend plus toute la hauteur de l'écran. */
+.episode-pane .ep-card{height:auto;max-height:100%;align-self:start}
+.season-tabs{display:flex;gap:.35rem;flex:1;min-width:0;overflow-x:auto;padding:.2rem .1rem .35rem;scrollbar-width:none}
+.season-tabs::-webkit-scrollbar{display:none}
+.season-tab{flex:0 0 auto;min-height:2.15rem;padding:.35rem .9rem;border:1px solid rgba(255,255,255,.22);border-radius:999px;background:#000;color:#fff;font-size:.82rem;font-weight:650;white-space:nowrap;cursor:pointer}
+.season-tab.active{background:#f5f5f7;border-color:#f5f5f7;color:#000}
+.season-tab:focus{outline:none;box-shadow:none;color:#000;background:#fff}
+.season-tab.active:focus{color:#000;background:#fff;box-shadow:none}
+.series-count{flex:0 0 auto;color:var(--muted);font-size:.78rem;white-space:nowrap}
+.episode-track{display:flex;gap:.7rem;overflow-x:auto;padding:.35rem .15rem 1rem;scrollbar-width:none}
+.episode-track::-webkit-scrollbar{display:none}
+.ep-card{position:relative;display:flex;flex-direction:column;align-items:stretch;min-width:0;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:.75rem;overflow:hidden;background:rgba(10,10,12,.9);color:var(--text);text-align:left;cursor:pointer;scroll-snap-align:start;transition:none}
+.ep-card:focus{outline:none;border-color:#fff;box-shadow:0 0 0 2px #fff,0 10px 24px rgba(0,0,0,.5);z-index:2}
+.ep-media{position:relative;display:block;width:100%;flex:0 0 auto;aspect-ratio:16/9;min-height:0;overflow:hidden;background:linear-gradient(135deg,#1b1b20,#0a0a0c)}
+.ep-media img{width:100%;height:100%;object-fit:cover;display:block}
+.ep-card-num,.ep-card-runtime{position:absolute;z-index:1;padding:.1rem .42rem;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;font-size:.64rem;font-weight:700;line-height:1.3}
+.ep-card-num{left:.55rem;top:.55rem;font-variant-numeric:tabular-nums}
+.ep-card-runtime{right:.55rem;bottom:.55rem;font-weight:600;color:#dedee3}
+.ep-card-body{display:grid;gap:.15rem;width:100%;min-width:0;padding:.48rem .6rem .58rem}
+.ep-card-title{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.88rem;font-weight:650;letter-spacing:-.01em;line-height:1.3}
+/* Synopsis sur DEUX lignes réservées. Le texte complet reste dans la boîte et
+   défile comme un prompteur après 4 s de focus (voir app.js) : la carte ne
+   grandit jamais et le carrousel ne saute pas. */
+.ep-card-overview{position:relative;display:block;height:2.6em;color:#b3b3bc;font-size:.74rem;line-height:1.3;overflow:hidden}
+.ep-overview-text{display:block;transition:transform .2s linear;will-change:transform}
+.series-empty{flex:0 0 100%;align-self:center;padding:1rem .2rem;font-size:.9rem}
+/* Affiche ENTIÈRE visible : le titre est SOUS l'image, jamais dessus */
+/* Vignette : affiche nue (coins arrondis + ombre), texte SOUS l'image.
+   Plus de cadre opaque autour : la grille respire et les affiches
+   s'alignent sur une même ligne de base. */
+/* Pas de translation au focus : déplacer une affiche repeignait toute la
+   rangée à chaque appui. L'anneau suffit et reste fluide. */
+/* Vignette « verre » : fine coque translucide, reflet en haut, ombre portée.
+   Aucun backdrop-filter ici : 50 flous simultanés bloqueraient le GPU de la TV.
+   Le verre est simulé par dégradés + liserés, ce qui reste fluide au D-pad. */
+.card{position:relative;min-width:0;display:flex;flex-direction:column;align-items:stretch;padding:.4rem .4rem .12rem;border-radius:1.05rem;background:linear-gradient(180deg,rgba(255,255,255,.085),rgba(255,255,255,.03) 48%,rgba(255,255,255,.012));border:1px solid rgba(255,255,255,.10);box-shadow:0 12px 24px -18px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.14);cursor:pointer;text-align:left;contain:layout style;transition:transform .18s var(--ease)}
+.card::after{content:"";position:absolute;left:0;right:0;top:0;height:38%;border-radius:1.05rem 1.05rem 0 0;pointer-events:none;background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,0));opacity:.7}
+.card:focus,.card.is-focused{outline:none;z-index:3;border-color:rgba(255,255,255,.5);background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.055) 48%,rgba(255,255,255,.02));box-shadow:0 0 0 2px rgba(255,255,255,.92),0 12px 24px -16px rgba(0,0,0,.9)}
+.card img{position:relative;z-index:1;width:100%;aspect-ratio:2/3;object-fit:cover;object-position:center 20%;display:block;border-radius:.78rem;border:1px solid rgba(255,255,255,.09);box-shadow:0 8px 16px -12px rgba(0,0,0,.85)}
+.card:focus img,.card.is-focused img{border-color:rgba(255,255,255,.35);box-shadow:0 10px 22px -16px rgba(0,0,0,.9)}
+
+/* Survol / focus d'une affiche dans une grille : elle se soulève et gagne un
+   anneau clair. Pas de `filter` ni d'assombrissement des voisines : chacun
+   repeignait des dizaines d'affiches à chaque pas du D-pad. */
+.grid .card:focus,.grid .card.is-focused,.grid .card:hover{transform:translateY(-.3rem) scale(1.045);z-index:5}
+/* Chaque vignette est promue sur le compositeur. Sans cela, la mise à
+   l'échelle du focus forçait un repeint par frame pendant le défilement :
+   la navigation tombait à ~16 fps sur le XGIMI. Mesures identiques, effet
+   visuel conservé : ~57 fps. Le coût est de ~50 calques, acceptable pour
+   des affiches de 140x300 (mesure mémoire au dossier de test). */
+.grid .card{will-change:transform}
+.card-fallback{position:relative;z-index:1;width:100%;aspect-ratio:2/3;display:grid;place-items:center;font-size:1.9rem;border-radius:.78rem;background:linear-gradient(160deg,rgba(255,255,255,.10),rgba(255,255,255,.02)),linear-gradient(160deg,#1b1c22,#0c0c0f);border:1px solid rgba(255,255,255,.09);color:var(--muted)}
+.card-body{position:relative;z-index:1;flex:1;min-width:0;padding:.62rem .38rem .5rem;background:transparent}
+/* Titre sur DEUX lignes : plus de titre tronqué au tiers (l'ancien
+   défilement automatique au focus a été retiré : illisible en navigation). */
+.card-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-weight:600;font-size:.9rem;line-height:1.28;min-height:2.56em;letter-spacing:-.012em;color:#f2f2f6}
+.card:focus .card-title,.card.is-focused .card-title{color:#fff}
+.card-meta{display:block;color:#9b9ba5;font-size:.73rem;margin-top:.18rem;min-height:1.1em;letter-spacing:.01em}
+.card:focus .card-meta,.card.is-focused .card-meta{color:#c9c9d2}
+.badges{display:flex;flex-wrap:wrap;gap:.35rem;margin-top:.5rem}
+.tag{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.72rem;font-weight:600;background:rgba(255,255,255,.10);border:1px solid var(--stroke);border-radius:999px;padding:.18rem .6rem;color:#e8e8ec}
+.tag-res{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.26);color:#fff;font-weight:700;letter-spacing:.02em}
+.tag-hi{background:rgba(48,209,88,.16);border-color:rgba(48,209,88,.4);color:#7deb9a}
+.warn{color:#ffbe6b;font-size:.9rem;margin-top:.5rem}
+
+/* --- fiche : mise en page « plateforme de streaming » --- */
+/* Hero plein écran (backdrop + dégradés) puis un rail de suggestions ancré en
+   bas : la fiche tient dans la fenêtre paysage, rien ne défile. */
+.screen-detail{display:flex;flex-direction:column;height:100dvh;overflow:hidden;background:var(--bg)}
+.screen-detail .detail-backdrop{position:absolute;inset:0;background:#0a0a0c center 22%/cover no-repeat;z-index:0}
+.screen-detail .detail-shade{position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,rgba(6,6,8,.96) 0%,rgba(6,6,8,.8) 36%,rgba(6,6,8,.36) 64%,rgba(6,6,8,.14) 100%),linear-gradient(0deg,#08080a 0%,rgba(8,8,10,.6) 16%,rgba(8,8,10,0) 46%)}
+.detail-backdrop,.detail-shade{position:absolute;inset:0;background:#0a0a0c center 25%/cover no-repeat}
+.detail-shade{background:linear-gradient(90deg,rgba(5,5,6,.92) 0%,rgba(5,5,6,.72) 48%,rgba(5,5,6,.56) 100%)}
+.detail{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(1.1rem,2.4vw,2.1rem);flex:1;min-height:0;padding:3.2vh var(--pad) 1.2vh;align-items:center;overflow:hidden;z-index:1}
+/* Affiche bornée par la HAUTEUR : une fiche n'est jamais plus haute que l'écran.
+   Ciblée sur l'enfant direct : les vignettes « Contenu similaire » sont aussi
+   des <img> dans .detail et prenaient sinon 350 px de haut. */
+.detail > img{height:min(56vh,30rem);width:auto;max-width:22vw;aspect-ratio:2/3;object-fit:cover;border-radius:.6rem;box-shadow:0 26px 60px rgba(0,0,0,.72)}
+.detail-body{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:.5rem;min-width:0;min-height:0;max-height:100%;overflow:hidden;max-width:64ch}
+.detail-kicker{margin:0;font-size:.7rem;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:#a9a9b4}
+.detail-body h2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:clamp(1.7rem,4.4vh,2.6rem);font-weight:800;letter-spacing:-.025em;line-height:1.02;max-width:100%}
+.detail-meta-row{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;color:#cfcfd6;font-size:.88rem}
+.detail-meta-row .detail-meta{margin:0;color:#cfcfd6;font-size:.9rem;white-space:nowrap}
+.detail-meta-row .badges{margin-top:0;gap:.3rem}
+.detail-meta-row .tag{font-size:.68rem;padding:.14rem .55rem}
+/* Synopsis borné : le bouton Lecture et les suggestions restent visibles. */
+.detail-overview{color:#dcdce2;font-size:clamp(.84rem,1.9vh,1rem);line-height:1.5;width:100%;max-width:56ch;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.detail-actions{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:.5rem}
+.detail-actions .btn-primary{min-height:2.9rem;padding:.55rem 1.5rem;font-size:1rem;border-radius:999px}
+.detail-actions .btn-ghost{min-height:2.9rem;border-radius:999px}
+.detail-more{position:relative;z-index:1;flex:0 0 auto;padding:0 var(--pad) 2vh}
+.similar-title{margin:0 0 .45rem;font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#a9a9b4}
+.similar-row{display:flex;align-items:flex-start;gap:.55rem;width:100%;overflow-x:auto;overflow-y:hidden;padding:2px 2px .3rem;scrollbar-width:none}
+.similar-row::-webkit-scrollbar{display:none}
+.similar-row .card{flex:0 0 clamp(4.6rem,8.6vw,6.2rem);align-self:flex-start;padding:.26rem .26rem .08rem;border-radius:.8rem}
+.similar-row .card img{border-radius:.58rem}
+.similar-row .card-body{padding:.45rem .22rem .3rem}
+.similar-row .card-title{font-size:.68rem;-webkit-line-clamp:2;min-height:0;margin-top:.22rem}
+.similar-row .card-meta{display:none}
+
+/* Synchronisation : plein écran noir, une phrase blanche, une barre rouge,
+   le pourcentage. Rien d'autre. */
+.screen-sync{position:fixed;inset:0;z-index:1000;background:#000;display:flex;align-items:center;justify-content:center}
+.screen-sync.hidden{display:none}
+.sync-inner{width:min(37.5rem,68vw);text-align:center}
+.sync-title{color:#fff;font-size:1.45rem;font-weight:600;letter-spacing:-.01em;margin:0 0 1.9rem}
+.sync-bar{height:.5rem;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden}
+.sync-fill{width:0;height:100%;border-radius:999px;background:#ff2b2b;transition:width .35s var(--ease)}
+.sync-pct{color:#fff;font-size:1rem;font-weight:500;margin:1rem 0 0;font-variant-numeric:tabular-nums}
+
+
+/* ---------- Lecteur vidéo ---------- */
+.player{position:fixed;inset:0;z-index:900;background:#000;display:block;overflow:hidden}
+.player-video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.player-top{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:.9rem;padding:1.1rem 1.4rem;transition:opacity .28s, transform .28s}
+.p-titles{min-width:0}
+.p-title{font-size:1.02rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 10px rgba(0,0,0,.9)}
+.p-meta{font-size:.78rem;color:#c9c9cf;margin-top:.15rem;text-shadow:0 2px 10px rgba(0,0,0,.9)}
+/* Boutons : pastilles transparentes, icônes fines ; au focus l'icône passe
+   en noir sur fond blanc (lisible à 3 mètres, sans halo criard). */
+.p-btn{width:2.2rem;height:2.2rem;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:transparent;border:none;color:#fff;padding:0;cursor:pointer;transition:background .16s ease, color .16s ease, transform .16s ease}
+.p-btn svg{width:1.4375rem;height:1.4375rem;fill:currentColor;display:block}
+.p-btn:hover{background:rgba(255,255,255,.14)}
+.p-btn:focus{outline:none;background:#fff;color:#000;transform:scale(1.06)}
+/* Actif : jamais de couleur (le vert jurait) — un point blanc sous l'icône. */
+.p-btn.on{color:#fff}
+.p-btn.busy{opacity:.45;pointer-events:none}
+/* Boutons texte (« Audio », « Sous-titres ») : lisibles à distance. */
+.p-btn.p-wide{width:auto;height:2.2rem;padding:0 .78rem;gap:.42rem;display:flex;align-items:center;border-radius:999px}
+.p-btn.p-wide svg{width:1.25rem;height:1.25rem;flex:0 0 auto}
+.p-ico{display:grid;place-items:center;flex:0 0 auto}
+.p-label{font-size:.82rem;font-weight:600;letter-spacing:.01em;white-space:nowrap}
+
+.p-bigplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) scale(.9);width:5.25rem;height:5.25rem;border-radius:50%;border:none;background:rgba(255,255,255,.92);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .2s, transform .2s;z-index:3}
+.p-bigplay svg{width:2.125rem;height:2.125rem;fill:#000;margin-left:.25rem}
+.p-bigplay.visible{opacity:1;pointer-events:auto;transform:translate(-50%,-50%) scale(1)}
+.p-spinner{position:absolute;left:50%;top:50%;width:3rem;height:3rem;margin:-1.5rem 0 0 -1.5rem;border-radius:50%;border:.1875rem solid rgba(255,255,255,.22);border-top-color:#fff;animation:spin .9s linear infinite;opacity:0;transition:opacity .2s;z-index:2}
+.p-spinner.on{opacity:1}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+.player-bottom{position:absolute;left:0;right:0;bottom:0;padding:0 2.4vw .8rem;transition:opacity .28s, transform .28s;background:linear-gradient(0deg,rgba(0,0,0,.64),rgba(0,0,0,0) 82%)}
+.player.hide-ui .player-top,.player.hide-ui .player-bottom{opacity:0}
+.player.hide-ui .player-top{transform:translateY(-14px)}
+.player.hide-ui .player-bottom{transform:translateY(14px)}
+
+.p-bar{position:relative;height:.1875rem;border-radius:999px;background:rgba(255,255,255,.18);cursor:pointer;margin:0 .15rem .55rem;transition:height .12s ease}
+.p-bar:hover,.p-bar:focus{height:.375rem;outline:none}
+/* Barre sélectionnée à la télécommande : bien visible à 3 mètres. */
+.p-bar:focus{height:.5625rem;box-shadow:0 0 0 2px #fff,0 4px 18px rgba(0,0,0,.55)}
+.p-bar-buf,.p-bar-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+.p-bar-buf{background:rgba(255,255,255,.30)}
+.p-bar-fill{background:#fff;box-shadow:0 0 14px rgba(255,255,255,.45)}
+.p-bar-dot{position:absolute;top:50%;width:.75rem;height:.75rem;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.6);transform:translate(-50%,-50%) scale(.6);opacity:0;transition:opacity .14s, transform .14s}
+.p-bar:hover .p-bar-dot,.p-bar:focus .p-bar-dot{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+/* Dock de contrôle large : lecture à gauche, temps au centre, options à droite. */
+/* Commandes du lecteur : pas de container, les boutons flottent directement
+   sur l'image (le bloc arrondi paraissait énorme sur une TV). */
+.p-controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:1rem;width:100%;margin:0;padding:.24rem 0;background:none;border:none;border-radius:0;box-shadow:none;}
+.p-controls .p-btn svg{filter:drop-shadow(0 2px 7px rgba(0,0,0,.6))}
+.p-controls .p-label{text-shadow:0 2px 8px rgba(0,0,0,.75)}
+.p-group{display:flex;align-items:center;gap:.12rem}
+.p-transport{justify-self:start}
+.p-options{justify-self:end}
+.p-btn.p-main{width:2.5rem;height:2.5rem;margin:0 .12rem}
+.p-main svg{width:1.4rem;height:1.4rem}
+.p-time{justify-self:center;text-align:center;font-size:.84rem;color:#e9e9ee;font-variant-numeric:tabular-nums;letter-spacing:.01em;margin:0;white-space:nowrap;text-shadow:0 2px 8px rgba(0,0,0,.75)}
+.p-time-sep{opacity:.45;margin:0 .38rem}
+.p-cc{position:relative}
+.p-cc.on::after{content:"";position:absolute;left:50%;bottom:.02rem;width:.28rem;height:.28rem;border-radius:50%;background:#fff;transform:translateX(-50%);box-shadow:0 0 6px rgba(0,0,0,.8)}
+.p-cc.on:focus::after{background:#000;box-shadow:none}
+
+/* Messages du lecteur (piste, préparation, erreurs) : petite pastille en
+   verre en haut à droite, jamais au milieu de l'image. */
+.p-msg{position:absolute;top:1.35rem;right:1.6rem;bottom:auto;left:auto;transform:none;max-width:min(21rem,34vw);display:flex;align-items:center;gap:.6rem;text-align:left;background:linear-gradient(180deg,rgba(22,23,28,.9),rgba(12,13,16,.9));border:1px solid rgba(255,255,255,.14);border-radius:.9rem;padding:.62rem .98rem .62rem .78rem;color:#f1f2f5;font-size:.82rem;font-weight:500;line-height:1.32;letter-spacing:.004em;z-index:7;box-shadow:0 16px 38px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.07);animation:p-msg-in .18s ease}
+.p-msg::before{content:"";flex:0 0 auto;width:.3rem;height:.3rem;border-radius:50%;background:#ff2b2b;box-shadow:0 0 9px rgba(255,43,43,.6)}
+@keyframes p-msg-in{from{opacity:0;transform:translateX(6px)}}
+
+/* Feuille « Piste audio » / « Sous-titres » */
+.p-sheet{position:absolute;right:1.6rem;bottom:6.4rem;min-width:18.125rem;max-width:min(23.75rem,42vw);max-height:52vh;overflow-y:auto;background:linear-gradient(180deg,#191a1f 0%,#101013 55%,#0b0b0e 100%);border:1px solid rgba(255,255,255,.12);border-radius:1.15rem;padding:.55rem;z-index:6;display:flex;flex-direction:column;gap:.15rem;box-shadow:0 30px 80px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.06);animation:p-sheet-in .18s ease}
+@keyframes p-sheet-in{from{opacity:0;transform:translateY(8px)}}
+.p-sheet-title{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:#a1a1a8;padding:.55rem .75rem .5rem;font-weight:600;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:.2rem}
+.p-sheet-item{display:flex;align-items:center;gap:.6rem;width:100%;text-align:left;background:transparent;border:none;border-radius:.75rem;padding:.62rem .75rem;font-size:.9rem;color:#f2f2f5;cursor:pointer;transition:background .14s ease,color .14s ease}
+.p-sheet-item:hover{background:rgba(255,255,255,.10)}
+.p-sheet-item:focus{background:#fff;color:#000;outline:none}
+/* Piste choisie : blanc + gras + coche, sans couleur d'accent. */
+.p-sheet-item.on{color:#fff;font-weight:600}
+.p-sheet-item.on:focus{color:#000}
+.p-sheet-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p-sheet-check{width:1.125rem;height:1.125rem;flex:0 0 auto;display:grid;place-items:center;opacity:0}
+.p-sheet-check svg{width:1.125rem;height:1.125rem}
+.p-sheet-item.on .p-sheet-check{opacity:1}
+.p-sheet-empty{font-size:.84rem;color:#9a9aa0;padding:.7rem .75rem}
+.player ::cue{background:rgba(0,0,0,.72);color:#fff;font-size:1.05rem;line-height:1.35}
+body.player-open{overflow:hidden}
+
+/* --- Notification brève, toujours en haut à droite --- */
+/* Même famille visuelle que les messages du lecteur (.p-msg) : une pastille
+   en verre, jamais au milieu de l'image ni en bas de l'écran. */
+.toast{position:fixed;top:1.35rem;right:1.6rem;left:auto;bottom:auto;transform:translateY(-8px);max-width:min(26rem,42vw);padding:.68rem 1.05rem .68rem .9rem;border-radius:.9rem;background:linear-gradient(180deg,rgba(22,23,28,.92),rgba(12,13,16,.92));border:1px solid rgba(255,255,255,.14);box-shadow:0 16px 38px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.07);color:#f1f2f5;font-size:.84rem;font-weight:500;line-height:1.34;text-align:left;z-index:1300;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s}
+.toast.show{opacity:1;transform:translateY(0)}
+/* La file d'adaptation occupe le même coin : la notification passe dessous. */
+body.optimizing .toast{top:8.9rem}
+/* Pendant un film, le lecteur a déjà ses propres messages en haut à droite
+   (.p-msg) : la notification globale ne doit pas se superposer. */
+body.player-open .toast{display:none}
+
+/* --- Alimentation : « Que voulez-vous faire ? » (Retour depuis l'accueil) --- */
+.power-dialog{position:fixed;inset:0;z-index:1400;display:flex;align-items:center;justify-content:center;padding:6vh 6vw;background:radial-gradient(120% 100% at 50% 0%,rgba(18,18,22,.68),rgba(0,0,0,.88));}
+.power-dialog.hidden{display:none}
+.power-card{width:min(30rem,92vw);display:grid;gap:1.15rem;padding:1.7rem 1.6rem 1.45rem;border-radius:1.35rem;text-align:center;background:linear-gradient(180deg,rgba(255,255,255,.11),rgba(255,255,255,.035) 55%,rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.16);box-shadow:0 40px 100px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.20);animation:power-in .18s var(--ease)}
+@keyframes power-in{from{opacity:0;transform:translateY(8px) scale(.985)}}
+.power-title{font-size:1.34rem;line-height:1.2;font-weight:700;letter-spacing:-.02em;color:#fff}
+.power-actions{display:flex;gap:.7rem;justify-content:center;flex-wrap:wrap}
+.power-actions button{min-height:2.9rem;padding:.6rem 1.6rem;font-size:1rem;font-weight:600;border-radius:999px}
+.power-quit{background:#000;border-color:rgba(255,255,255,.24);color:#fff}
+.power-quit:focus{outline:none;background:#fff;color:#000;box-shadow:none}
+.power-restart{background:#000;color:#fff;border-color:rgba(255,255,255,.30);font-weight:700}
+.power-restart:focus{outline:none;background:#fff;color:#000;box-shadow:none}
+
+/* --- Identifiants SMB : overlay plein écran, clavier TV --- */
+.smb-dialog{position:fixed;inset:0;z-index:1100;display:flex;align-items:center;justify-content:center;padding:6vh 6vw;background:radial-gradient(130% 120% at 50% 0%,rgba(26,26,31,.82),rgba(0,0,0,.92));}
+.smb-card{width:min(45rem,94vw);max-height:90vh;overflow:auto;display:grid;gap:.75rem;padding:1.35rem 1.5rem 1.1rem;border-radius:1.4rem;background:linear-gradient(180deg,#191a1f 0%,#101013 45%,#0b0b0e 100%);border:1px solid rgba(255,255,255,.12);box-shadow:0 40px 95px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,255,255,.07)}
+/* En-tête de panneau : filet rouge à gauche du titre, puis filet de séparation. */
+.smb-card h2{font-size:1.4rem;letter-spacing:-.02em;padding-bottom:.8rem;border-bottom:1px solid rgba(255,255,255,.08)}
+.smb-host{display:flex;align-items:center;color:var(--text);font-size:.92rem;padding:.35rem .7rem;border-radius:.625rem;background:rgba(255,255,255,.06);border:1px solid var(--stroke)}
+.smb-host::before{content:"";width:.4375rem;height:.4375rem;border-radius:50%;background:#ff2b2b;margin-right:.55rem;flex:0 0 auto}
+.smb-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:.6rem}
+.smb-field{display:grid;gap:.2rem;font-size:.82rem;color:var(--muted)}
+.smb-field input{width:100%;min-height:2.875rem;padding:.55rem .9rem;border-radius:.75rem;border:1px solid var(--stroke);background:rgba(255,255,255,.06);color:var(--text);font:inherit;font-size:1rem;outline:none}
+.smb-field input:focus{box-shadow:inset 0 0 0 2px #fff,0 0 0 2px rgba(255,255,255,.35);background:rgba(255,255,255,.14)}
+.smb-actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.2rem}
+.smb-actions button{min-height:2.75rem;padding:.5rem 1rem;font-size:.94rem}
+@media (max-width:760px) and (orientation:portrait){.smb-grid{grid-template-columns:1fr}}
+
+/* --- Adaptation de la bibliothèque (après synchronisation) --- */
+.optimize-card{gap:.75rem}
+/* Vignette dont la copie 1080p n'existe pas encore : grisée, non
+   sélectionnable à la télécommande, avec une étiquette explicite. */
+.card-pending{position:relative;opacity:.42;filter:grayscale(1)}
+.card-pending::after{content:"Préparation 1080p";position:absolute;left:.55rem;bottom:.55rem;z-index:4;padding:.16rem .5rem;border-radius:999px;background:rgba(10,10,12,.88);border:1px solid rgba(255,255,255,.18);color:#e9e9ee;font-size:.66rem;font-weight:600;letter-spacing:.01em}
+/* Support actif (serveur / TV) : inversion blanche, comme les onglets. */
+.settings-controls [aria-pressed="true"]{background:rgba(255,255,255,.92);color:#0b0b0e;border-color:transparent}
+.optimize-list{display:grid;gap:.32rem;max-height:34vh;overflow-y:auto;padding:.1rem 0;list-style:none}
+.optimize-list li{font-size:.88rem;line-height:1.35;color:#e4e4e9}
+
+/* Panneau de suivi : coin bas-gauche, au-dessus des écrans mais sous le lecteur. */
+.optimize-panel{position:fixed;top:1.35rem;right:1.6rem;left:auto;bottom:auto;z-index:1200;width:min(25rem,44vw);display:grid;gap:.45rem;padding:.7rem .9rem;border-radius:1.05rem;background:linear-gradient(180deg,#191a1f 0%,#101013 60%,#0b0b0e 100%);border:1px solid rgba(255,255,255,.12);box-shadow:0 24px 60px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.06);}
+.optimize-panel.hidden{display:none}
+.optimize-panel-head{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem;min-width:0}
+#optimize-task{font-size:.84rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.optimize-count{font-size:.76rem;color:var(--muted);font-variant-numeric:tabular-nums;flex:0 0 auto}
+.optimize-bar{height:.3rem;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+.optimize-fill{width:0;height:100%;border-radius:999px;background:#ff2b2b;transition:width .3s var(--ease)}
+.optimize-panel-foot{display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+#optimize-detail{font-size:.74rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.optimize-cancel{min-height:2rem;padding:.25rem .8rem;font-size:.76rem;flex:0 0 auto}
+body.player-open .optimize-panel{display:none}
+
+@media (max-width:1000px){
+  /* 1920x1080 en densité 320 (la plupart des TV) = 960px CSS : le titre du
+     rail ne tenait pas et laissait « ? » seul sur une deuxième ligne. */
+  .setup-title{font-size:1.28rem}
+}
+/* En paysage (une TV, même 960px de large) la fiche reste sur deux colonnes :
+   empiler l'affiche et le texte faisait déborder l'écran. */
+@media (max-width:760px) and (orientation:portrait){
+  .screen-detail{overflow-y:auto}
+  .detail{grid-template-columns:1fr;height:auto;min-height:100%;align-items:start;padding:2.4rem var(--pad) 2rem;overflow:visible}
+  .detail > img{height:auto;width:12.5rem;max-width:none}
+  .screen-series{height:auto;min-height:100dvh;overflow-y:auto}
+  .screen-series .detail img{height:auto;width:9rem;max-width:none}
+  #series-episodes{overflow:visible}
+  .episode-pane{height:auto;overflow-x:auto}
+  .episode-pane .ep-card{max-height:none}
+}
+@media (max-width:760px) and (orientation:portrait){
+  .source-row{grid-template-columns:1fr}
+  .home-bar{flex-wrap:wrap;gap:.55rem 1rem;padding-top:.9rem}
+  .home-nav{order:3;flex-basis:100%}
+  .home-nav-tab{padding:.45rem .7rem;font-size:.84rem}
+  .series-browser-head{align-items:flex-start;flex-direction:column;gap:.1rem}
+  .ep-card{flex-basis:min(18rem,78vw)}
+  .shelf{scroll-margin-top:9.4rem}
+  .home-settings{order:2;margin-left:auto;padding:.45rem .75rem;font-size:.82rem}
+  .p-controls{gap:.35rem}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ------------------------------------------------------------------ */
+/* Sélecteur de correspondance TMDB : appui long (> 1 s) sur une vignette.
+   Toutes les propositions TMDB, affiche + titre + année. Flèches ←/→ pour
+   parcourir, OK valide, Retour annule. */
+/* ------------------------------------------------------------------ */
+.match-picker {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.6rem var(--pad);
+  background: radial-gradient(130% 120% at 50% 0%, rgba(26, 26, 31, .82), rgba(0, 0, 0, .92));
+  
+  
+}
+.match-picker-panel {
+  width: 100%;
+  max-width: 64rem;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.35rem 1.5rem .95rem;
+  border-radius: 1.4rem;
+  background: linear-gradient(180deg, #191a1f 0%, #101013 45%, #0b0b0e 100%);
+  border: 1px solid rgba(255, 255, 255, .12);
+  box-shadow: 0 40px 95px rgba(0, 0, 0, .68), inset 0 1px 0 rgba(255, 255, 255, .07);
+}
+.match-picker-head {
+  display: flex;
+  align-items: baseline;
+  gap: .8rem;
+  flex-wrap: wrap;
+  padding-bottom: .9rem;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.match-picker-hint {
+  margin-left: auto;
+  color: #9a9aa2;
+  font-size: .8rem;
+  letter-spacing: .01em;
+}
+.match-picker-name {
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  color: #f7f7f9;
+}
+.match-picker-row {
+  display: flex;
+  gap: .75rem;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: .45rem .4rem .85rem;
+  scroll-padding-inline: .4rem;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
+}
+.match-picker-row::-webkit-scrollbar { display: none; }
+.match-picker-note {
+  color: #a1a1a6;
+  font-size: .9rem;
+  padding: 2rem 0;
+}
+.match-card {
+  flex: 0 0 10.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: .4rem;
+  align-items: stretch;
+  padding: .4rem .4rem .55rem;
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, .045);
+  border: 1px solid rgba(255, 255, 255, .08);
+  text-align: left;
+  scroll-snap-align: center;
+  transition: transform .18s var(--ease), box-shadow .18s var(--ease), border-color .18s, background .18s;
+}
+.match-card:focus {
+  outline: none;
+  border-color: #fff;
+  background: rgba(255, 255, 255, .1);
+  box-shadow: 0 0 0 3px #fff, 0 18px 42px rgba(0, 0, 0, .58);
+  transform: scale(1.035);
+  position: relative;
+  z-index: 3;
+}
+.match-card-poster {
+  position: relative;
+  display: flex;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: .75rem;
+  overflow: hidden;
+  background: #16171b;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.match-card-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.match-card-poster.is-empty {
+  align-items: center;
+  justify-content: center;
+  font-size: .7rem;
+  color: #7c7c84;
+  text-align: center;
+  padding: .4rem;
+  background: linear-gradient(160deg, #1d1e24, #121317);
+  letter-spacing: .02em;
+}
+.match-card-title {
+  font-size: .82rem;
+  font-weight: 600;
+  padding: 0 .15rem;
+  color: #ececf0;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.match-card-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin-top: auto;
+  padding: 0 .15rem;
+  font-size: .72rem;
+  color: #9a9aa2;
+}
+.match-card.is-current {
+  border-color: rgba(125, 235, 154, .42);
+  background: rgba(125, 235, 154, .07);
+}
+.match-card.is-current .match-card-meta {
+  color: #7deb9a;
+}
+.match-card.is-current .match-card-meta::before {
+  content: "";
+  width: .4rem;
+  height: .4rem;
+  border-radius: 50%;
+  background: #7deb9a;
+  box-shadow: 0 0 8px rgba(125, 235, 154, .8);
+}
+
+
+/* Perspective : écran lumineux au fond, sol qui fuit vers lui, canapé de dos
+   au premier plan. Chaque enceinte est un vrai boîtier (tweeter + woofers,
+   cube pour le caisson) : à distance, la silhouette suffit à la reconnaître.
+   Aucune étiquette dans la pièce : le statut nomme l'enceinte survolée. */
+.settings-page[data-settings-page="cinema"]{gap:1rem}
+.cinema-stage{display:grid;gap:.55rem;min-width:0}
+.cinema-room{
+  position:relative;height:clamp(20rem,50vh,30rem);border-radius:1.15rem;overflow:hidden;
+  background:
+    radial-gradient(58% 42% at 50% 8%,rgba(122,176,255,.20),rgba(122,176,255,0) 72%),
+    radial-gradient(120% 90% at 50% 118%,rgba(255,255,255,.05),rgba(255,255,255,0) 60%),
+    linear-gradient(180deg,#0b0c11 0%,#08080b 55%,#050506 100%);
+  border:1px solid rgba(255,255,255,.09);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 30px 70px -40px rgba(0,0,0,.95);
+}
+/* Ligne de base : sépare le mur du sol, les enceintes sont posées dessus. */
+.cinema-room::before{
+  content:"";position:absolute;left:0;right:0;top:54%;height:1px;z-index:0;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent);
+}
+.cinema-floor{position:absolute;left:-30%;right:-30%;top:54%;bottom:-6%;overflow:hidden;pointer-events:none}
+.cinema-floor::before{
+  content:"";position:absolute;inset:0;opacity:.38;transform-origin:top center;
+  transform:perspective(340px) rotateX(64deg);
+  background-image:
+    linear-gradient(to bottom,rgba(255,255,255,.10) 1px,transparent 1px),
+    linear-gradient(to right,rgba(255,255,255,.06) 1px,transparent 1px);
+  background-size:3.6rem 3.6rem;
+}
+/* Reflet bleuté de l'écran sur le sol. */
+.cinema-floor::after{
+  content:"";position:absolute;left:24%;right:24%;top:0;height:30%;
+  background:radial-gradient(50% 100% at 50% 0%,rgba(150,205,255,.18),rgba(150,205,255,0) 70%);
+}
+.cinema-screen{
+  position:absolute;left:50%;top:6%;width:38%;aspect-ratio:16/9;transform:translateX(-50%);z-index:1;
+  border-radius:.24rem;overflow:hidden;border:1px solid rgba(190,215,255,.20);
+  background:
+    radial-gradient(90% 70% at 35% 25%,rgba(255,255,255,.55),rgba(255,255,255,0) 58%),
+    linear-gradient(150deg,#cfe6ff 0%,#8fc0f7 38%,#4f7fb5 70%,#223d5a 100%);
+  box-shadow:0 0 42px rgba(126,186,255,.28),0 16px 36px -22px #000;
+}
+.cinema-screen::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.28),rgba(0,0,0,0) 55%)}
+/* Halo de lecture : simple opacité (composited), pas d'ombre animée. */
+.cinema-room::after{
+  content:"";position:absolute;left:26%;right:26%;top:0;height:64%;z-index:0;pointer-events:none;
+  background:radial-gradient(50% 50% at 50% 45%,rgba(150,205,255,.30),rgba(150,205,255,0) 70%);
+  opacity:0;transition:opacity .22s ease;
+}
+.cinema-room.is-sounding::after{opacity:1}
+/* Canapé de dos : le dossier est au premier plan, les surrounds sont
+   derrière ses épaules — c'est ce qui donne la profondeur. */
+.cinema-sofa{
+  position:absolute;left:50%;bottom:1%;width:38%;height:15%;transform:translateX(-50%);z-index:4;
+  border-radius:1.1rem 1.1rem .45rem .45rem;
+  background:
+    radial-gradient(60% 80% at 50% 0%,rgba(255,255,255,.07),rgba(255,255,255,0) 60%),
+    linear-gradient(180deg,#2b2e37,#14161b 62%,#0a0b0e);
+  border-top:1px solid rgba(255,255,255,.20);
+  box-shadow:0 -28px 55px -42px rgba(210,235,255,.55),inset 0 1px 0 rgba(255,255,255,.10);
+}
+.cinema-sofa::before{content:"";position:absolute;left:50%;top:10%;bottom:0;width:1px;background:rgba(255,255,255,.07);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.cinema-sofa::after{content:"";position:absolute;left:9%;right:9%;top:13%;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.13),transparent)}
+
+/* --- Enceintes : boîtier sombre, tweeter + woofers visibles --- */
+.cinema-spk{
+  position:absolute;left:var(--x);top:var(--y);transform:translate(-50%,-50%);z-index:3;
+  padding:0;border:0;background:none;color:#fff;border-radius:.5rem;cursor:pointer;
+}
+.cinema-spk .spk-body{
+  position:relative;display:block;width:2.3rem;height:6.2rem;border-radius:.34rem;
+  background:
+    linear-gradient(90deg,rgba(255,255,255,.08),rgba(255,255,255,0) 16%,rgba(0,0,0,.30) 84%,rgba(255,255,255,.05)),
+    linear-gradient(180deg,#34373f,#1a1c22 46%,#0d0e12);
+  border:1px solid rgba(255,255,255,.20);
+  box-shadow:0 18px 30px -20px #000,inset 0 1px 0 rgba(255,255,255,.22),inset 0 -2px 6px rgba(0,0,0,.5);
+  transition:border-color .12s ease,transform .12s ease;
+}
+/* Ombre de contact : sans elle, les boîtiers paraissent posés dans le vide. */
+.cinema-spk .spk-body::after{
+  content:"";position:absolute;left:50%;bottom:-.38rem;width:150%;height:.55rem;transform:translateX(-50%);
+  background:radial-gradient(50% 50% at 50% 40%,rgba(0,0,0,.55),rgba(0,0,0,0) 72%);
+  pointer-events:none;
+}
+.cinema-spk .spk-body i{
+  position:absolute;left:50%;transform:translateX(-50%);aspect-ratio:1;border-radius:50%;
+  background:
+    radial-gradient(circle at 36% 30%,#8b93a0 0 9%,#3a3f48 10% 34%,#14161b 35% 62%,#08090c 63%),
+    #08090c;
+  border:1px solid rgba(255,255,255,.22);
+  box-shadow:0 1px 2px rgba(0,0,0,.8),inset 0 0 8px rgba(0,0,0,.9),0 0 8px rgba(160,200,255,.08);
+}
+.cinema-spk .spk-body .d1{top:5%;width:34%}
+.cinema-spk .spk-body .d2{top:31%;width:64%}
+.cinema-spk .spk-body .d3{top:64%;width:64%}
+
+/* Centrale : barre horizontale à trois haut-parleurs sous l'écran.
+   Les largeurs des colonnes (.d1/.d2/.d3) ne doivent PAS s'appliquer ici :
+   sans cette règle, les haut-parleurs débordaient du boîtier en ovales. */
+[data-speaker="c"]{padding:.4rem .5rem}
+[data-speaker="c"] .spk-body{width:5.4rem;height:1.5rem;border-radius:.28rem}
+[data-speaker="c"] .spk-body .d1,
+[data-speaker="c"] .spk-body .d2,
+[data-speaker="c"] .spk-body .d3{
+  top:50%;left:0;width:.95rem;height:.95rem;transform:translate(-50%,-50%);
+}
+[data-speaker="c"] .spk-body .d1{left:18%}
+[data-speaker="c"] .spk-body .d2{left:50%}
+[data-speaker="c"] .spk-body .d3{left:82%}
+
+/* Caisson : cube, gros haut-parleur et évent en bas. */
+[data-speaker="sw"] .spk-body{width:3.1rem;height:3.1rem;border-radius:.36rem}
+[data-speaker="sw"] .spk-body .d1{top:10%;width:64%}
+[data-speaker="sw"] .spk-body .port{
+  position:absolute;left:50%;bottom:9%;width:26%;height:5%;transform:translateX(-50%);
+  border-radius:2px;background:#050608;border:1px solid rgba(255,255,255,.12);
+  box-shadow:inset 0 1px 2px #000;
+}
+
+/* Arrière et latérales : même famille, un peu plus petites. */
+[data-speaker="bl"] .spk-body,[data-speaker="br"] .spk-body{width:2.05rem;height:5.4rem}
+[data-speaker="sl"] .spk-body,[data-speaker="sr"] .spk-body{width:1.9rem;height:5rem}
+
+#cinema-room .cinema-spk:focus{outline:none;background:none;color:#fff}
+#cinema-room .cinema-spk:focus .spk-body{
+  border-color:#fff;transform:translateY(-3px) scale(1.03);
+  box-shadow:0 0 0 2px #fff,0 0 20px rgba(190,225,255,.45),0 16px 26px -20px #000;
+}
+.cinema-spk.is-playing .spk-body{
+  border-color:#dff1ff;
+  box-shadow:0 0 0 1px #dff1ff,0 0 24px rgba(150,205,255,.55),0 16px 28px -20px #000;
+}
+.cinema-spk.is-playing::after{
+  content:"";position:absolute;left:50%;top:50%;width:3rem;height:3rem;margin:-1.5rem 0 0 -1.5rem;border-radius:50%;
+  border:1px solid rgba(200,228,255,.6);pointer-events:none;
+  animation:spk-ring 1.3s cubic-bezier(.2,.6,.3,1) infinite;
+}
+@keyframes spk-ring{0%{transform:scale(.5);opacity:.85}100%{transform:scale(2);opacity:0}}
+
+.cinema-room[data-layout="6"] .spk-side{display:none}
+.cinema-room[data-layout="2"] .cinema-spk:not([data-speaker="fl"]):not([data-speaker="fr"]):not([data-speaker="sw"]){display:none}
+.cinema-room[data-layout="2"] [data-speaker="fl"]{--x:28%!important;--y:63%!important}
+.cinema-room[data-layout="2"] [data-speaker="fr"]{--x:72%!important;--y:63%!important}
+.cinema-room[data-layout="2"] [data-speaker="sw"]{--x:12%!important;--y:88%!important}
+.cinema-status{display:none;margin:0;min-height:1.3rem;font-size:.85rem;line-height:1.5;color:var(--muted)}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- FileProvider ne sert QUE pour l'APK de mise à jour téléchargé dans
+         cache/fileify-updates. Ne jamais exposer tout le stockage externe. -->
+    <cache-path name="fileify_updates" path="fileify-updates/" />
+</paths>

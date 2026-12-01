@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pastille d'option (« Audio ») : transparente au repos, blanche au focus
+     télécommande — l'ancien lecteur n'avait aucune pastille grise visible. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+  <item android:state_focused="true">
+    <shape android:shape="rectangle">
+      <solid android:color="#FFFFFFFF" />
+      <corners android:radius="999dp" />
+    </shape>
+  </item>
+  <item android:state_pressed="true">
+    <shape android:shape="rectangle">
+      <solid android:color="#40FFFFFF" />
+      <corners android:radius="999dp" />
+    </shape>
+  </item>
+  <item>
+    <shape android:shape="rectangle">
+      <solid android:color="#00000000" />
+      <corners android:radius="999dp" />
+    </shape>
+  </item>
+</selector>

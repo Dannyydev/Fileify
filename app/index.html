@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<!-- Aucun script venu d'ailleurs, aucun cadre : les seules sources sont
+     l'application elle-même, TMDB (affiches/API) et le proxy local 127.0.0.1
+     qui sert les vidéos du NAS. Une affiche distante retombe sur https. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: http: https:; connect-src 'self' https: http://127.0.0.1:*; font-src 'self' data:; frame-src 'none'; object-src 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fileify</title>
+<link rel="stylesheet" href="css/styles.css">
+<link rel="icon" href="data:,">
+</head>
+<body>
+<main id="app">
+  <!-- Choix du dossier : un seul conteneur, rail de sources + navigation -->
+  <section id="screen-setup" class="screen screen-setup hidden">
+    <div class="setup-shell">
+      <div class="setup-rail">
+        <h1 class="setup-title">Où se trouvent vos films ?</h1>
+        <div class="source-row" role="tablist" aria-label="Source de la bibliothèque">
+          <button id="tab-local" class="focusable source-tile active" role="tab" aria-selected="true">
+            <span class="source-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </span>
+            <span class="source-copy"><strong>Cet appareil</strong></span>
+          </button>
+          <button id="tab-network" class="focusable source-tile" role="tab" aria-selected="false">
+            <span class="source-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01M12 7h5M12 17h5"/></svg>
+            </span>
+            <span class="source-copy"><strong>Serveur local</strong></span>
+          </button>
+        </div>
+      </div>
+      <div class="setup-panel">
+        <div class="setup-panel-head">
+          <div id="breadcrumb" class="breadcrumb"></div>
+          <p id="browser-status" class="browser-status" aria-live="polite"></p>
+        </div>
+        <div id="browser-list" class="browser-list"></div>
+        <div class="browser-actions">
+          <button id="btn-pick" class="focusable btn-primary btn-lg" disabled>Choisir ce dossier</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Catalogue : navigation haute + grilles bord à bord -->
+  <section id="screen-home" class="screen screen-home hidden">
+    <header class="home-bar">
+      <nav id="home-nav" class="home-nav hidden" aria-label="Sections de la bibliothèque">
+        <button class="home-nav-tab focusable" data-section="films">Films</button>
+        <button class="home-nav-tab focusable" data-section="series">Séries</button>
+        <button class="home-nav-tab focusable" data-section="categories">Catégories</button>
+      </nav>
+      <button id="btn-settings" class="focusable home-settings" aria-label="Réglages" title="Réglages">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+        <span class="home-settings-label">Réglages</span>
+      </button>
+    </header>
+    <div id="sections" class="sections"></div>
+    <p id="status" class="muted center"></p>
+  </section>
+
+  <!-- Réglages : catégories à gauche, contenu à droite (sans cartes) -->
+  <section id="screen-settings" class="screen screen-settings hidden">
+    <div class="settings-shell">
+      <nav id="settings-nav" class="settings-nav" aria-label="Catégories de réglages">
+        <p class="settings-nav-title">Réglages</p>
+        <button class="focusable settings-tab is-active" data-settings-tab="library" aria-current="page">Bibliothèque</button>
+        <button class="focusable settings-tab" data-settings-tab="copies">Downscaling</button>
+        <button class="focusable settings-tab" data-settings-tab="display">Écran &amp; son</button>
+        <button class="focusable settings-tab" data-settings-tab="cinema">Home Cinema</button>
+        <button class="focusable settings-tab" data-settings-tab="updates">Mises à jour</button>
+      </nav>
+
+      <div class="settings-body">
+        <section class="settings-page" data-settings-page="library" aria-labelledby="settings-lib-title">
+          <header class="settings-page-head">
+            <h2 id="settings-lib-title">Films et séries</h2>
+          </header>
+          <div class="settings-list">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Synchroniser</h3>
+                <p>Relit le dossier et met à jour les fiches, les affiches et les nouveautés.</p>
+              </div>
+              <div class="settings-controls">
+                <button id="btn-sync-now" class="focusable btn-primary btn-lg">Synchroniser maintenant</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Dossier de la bibliothèque</h3>
+                <p>Changer de serveur ou de partage SMB, sans supprimer l'ancien.</p>
+              </div>
+              <div class="settings-controls">
+                <button id="btn-change-folder" class="focusable btn-ghost btn-lg">Choisir un nouveau dossier</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-page hidden" data-settings-page="copies" aria-labelledby="settings-copies-title">
+          <header class="settings-page-head">
+            <h2 id="settings-copies-title">Downscaling pour écran et son</h2>
+            <p class="settings-lead">Une copie préparée une fois sert à tous les appareils du foyer.</p>
+          </header>
+          <div class="settings-list">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Emplacement</h3>
+                <p>Sur le serveur, les copies suivent la bibliothèque et sont réutilisées par chaque TV.</p>
+              </div>
+              <div class="settings-controls">
+                <button id="btn-store-nas" class="focusable btn-ghost btn-lg" aria-pressed="true">Sur le serveur (.fileify)</button>
+                <button id="btn-store-tv" class="focusable btn-ghost btn-lg" aria-pressed="false">Sur la TV</button>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Adapter les vidéos à la TV</h3>
+                <p>Prépare les copies 1080p des films plus grands que la dalle.</p>
+              </div>
+              <div class="settings-controls">
+                <button id="btn-optimize" class="focusable btn-ghost btn-lg">Adapter les vidéos à la TV</button>
+              </div>
+            </div>
+          </div>
+          <p id="store-status" class="settings-status" aria-live="polite"></p>
+        </section>
+
+        <section class="settings-page hidden" data-settings-page="display" aria-labelledby="settings-display-title">
+          <header class="settings-page-head">
+            <h2 id="settings-display-title">Écran et son</h2>
+          </header>
+          <div class="settings-list">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Définition de l'écran</h3>
+                <p>La dalle de la TV, pas la qualité des films.</p>
+              </div>
+              <p class="settings-value"><strong id="display-panel">—</strong></p>
+            </div>
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Son</h3>
+                <p>Canaux et sortie réellement disponibles.</p>
+              </div>
+              <p class="settings-value"><strong id="display-audio">—</strong></p>
+            </div>
+          </div>
+        </section>
+
+        <section class="settings-page hidden" data-settings-page="cinema" aria-labelledby="settings-cinema-title">
+          <header class="settings-page-head">
+            <h2 id="settings-cinema-title">Home cinéma</h2>
+          </header>
+          <div class="cinema-stage">
+            <div class="cinema-room" id="cinema-room" data-layout="6">
+              <div class="cinema-floor" aria-hidden="true"></div>
+              <div class="cinema-screen" aria-hidden="true"></div>
+              <div class="cinema-sofa" aria-hidden="true"></div>
+
+              <button class="cinema-spk focusable" data-speaker="fl" style="--x:16%;--y:63%" aria-label="Enceinte avant gauche"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+              <button class="cinema-spk focusable" data-speaker="c" style="--x:50%;--y:65%" aria-label="Enceinte centrale"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+              <button class="cinema-spk focusable" data-speaker="fr" style="--x:84%;--y:63%" aria-label="Enceinte avant droite"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+              <button class="cinema-spk focusable" data-speaker="sw" style="--x:4%;--y:88%" aria-label="Caisson de basses"><span class="spk-body"><i class="d1"></i><i class="port"></i></span></button>
+              <button class="cinema-spk focusable spk-side" data-speaker="sl" style="--x:9%;--y:75%" aria-label="Enceinte latérale gauche"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+              <button class="cinema-spk focusable spk-side" data-speaker="sr" style="--x:91%;--y:75%" aria-label="Enceinte latérale droite"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+              <button class="cinema-spk focusable" data-speaker="bl" style="--x:27%;--y:82%" aria-label="Enceinte arrière gauche"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+              <button class="cinema-spk focusable" data-speaker="br" style="--x:73%;--y:82%" aria-label="Enceinte arrière droite"><span class="spk-body"><i class="d1"></i><i class="d2"></i><i class="d3"></i></span></button>
+            </div>
+            <p class="cinema-status" id="cinema-status" aria-live="polite">Choisissez une enceinte.</p>
+          </div>
+        </section>
+
+        <section class="settings-page hidden" data-settings-page="updates" aria-labelledby="settings-update-title">
+          <header class="settings-page-head">
+            <h2 id="settings-update-title">Mises à jour</h2>
+            <p class="settings-lead">Version <strong id="settings-version">—</strong></p>
+          </header>
+          <div class="settings-list">
+            <div class="settings-row">
+              <div class="settings-row-text">
+                <h3>Rechercher une mise à jour</h3>
+                <p id="update-status" class="settings-status" aria-live="polite">Vérification automatique au démarrage.</p>
+              </div>
+              <div class="settings-controls">
+                <button id="btn-check-update" class="focusable btn-ghost btn-lg">Rechercher</button>
+                <button id="btn-install-update" class="focusable btn-primary btn-lg hidden">Installer</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </section>
+
+  <!-- Catégorie : contenu d'un dossier (collection, sketchs, sous-dossiers…) -->
+  <section id="screen-category" class="screen screen-category hidden">
+    <h2 id="cat-title" class="screen-title"></h2>
+    <div id="cat-grid" class="grid" role="grid"></div>
+    <p id="cat-status" class="muted center"></p>
+  </section>
+
+  <!-- Série : affiche TMDB + épisodes classés par saison -->
+  <section id="screen-series" class="screen screen-series hidden">
+    <div class="detail-backdrop" id="series-backdrop"></div>
+    <div class="detail-shade"></div>
+    <div class="detail">
+      <img id="series-poster" alt="">
+      <div class="detail-body">
+        <p class="detail-kicker">Série</p>
+        <h2 id="series-title"></h2>
+        <div class="detail-meta-row">
+          <p id="series-meta" class="detail-meta"></p>
+          <div id="series-badges" class="badges"></div>
+        </div>
+        <p id="series-overview" class="detail-overview"></p>
+      </div>
+    </div>
+    <div class="series-browser">
+      <div class="series-browser-head">
+        <div id="series-seasons" class="season-tabs" role="tablist" aria-label="Saisons"></div>
+        <span id="series-episode-count" class="series-count"></span>
+      </div>
+      <div id="series-episodes" class="episode-wrap"></div>
+    </div>
+  </section>
+
+  <!-- Détail : plein écran, backdrop + poster à gauche -->
+  <section id="screen-detail" class="screen screen-detail hidden">
+    <div class="detail-backdrop" id="detail-backdrop"></div>
+    <div class="detail-shade"></div>
+    <div class="detail">
+      <img id="detail-poster" alt="">
+      <div class="detail-body">
+        <p class="detail-kicker">Film</p>
+        <h2 id="detail-title"></h2>
+        <div class="detail-meta-row">
+          <p id="detail-meta" class="detail-meta"></p>
+          <div id="detail-badges" class="badges"></div>
+        </div>
+        <p id="detail-overview" class="detail-overview"></p>
+        <div class="detail-actions">
+          <button id="detail-play" class="focusable btn-primary btn-lg">▶&nbsp; Lecture</button>
+        </div>
+      </div>
+    </div>
+    <div class="detail-more">
+      <h3 id="detail-similar-title" class="similar-title hidden">Contenu similaire</h3>
+      <div id="detail-similar" class="similar-row"></div>
+    </div>
+  </section>
+
+  <!-- Synchronisation : plein écran noir, juste la barre et le pourcentage -->
+  <section id="screen-sync" class="screen-sync hidden" aria-live="polite">
+    <div class="sync-inner">
+      <h2 class="sync-title">Synchronisation de la bibliothèque</h2>
+      <div class="sync-bar"><div id="sync-fill" class="sync-fill"></div></div>
+      <p id="sync-pct" class="sync-pct">0 %</p>
+    </div>
+  </section>
+
+</main>
+
+<!-- Retour depuis l'accueil : quitter ou redémarrer l'application. -->
+<div id="power-dialog" class="power-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="power-title">
+  <div class="power-card">
+    <h2 id="power-title" class="power-title">Que voulez-vous faire ?</h2>
+    <div class="power-actions">
+      <button id="power-quit" class="focusable power-quit">Quitter</button>
+      <button id="power-restart" class="focusable power-restart">Redémarrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- Connexion SMB : overlay, clavier de la TV. Le mot de passe ne sort
+     jamais de l'APK (préférences privées côté natif). -->
+<div id="smb-dialog" class="smb-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="smb-title">
+  <div class="smb-card">
+    <h2 id="smb-title">Identifiants SMB</h2>
+    <p id="smb-host" class="muted smb-host"></p>
+    <p class="muted">Serveur protégé : compte et mot de passe. Utilisateur vide = invité.</p>
+    <div class="smb-grid">
+      <label class="smb-field">Utilisateur
+        <input id="smb-user" class="focusable" type="text" autocomplete="username" spellcheck="false" placeholder="Utilisateur (DOMAINE/utilisateur accepté)">
+      </label>
+      <label class="smb-field">Domaine (optionnel)
+        <input id="smb-domain" class="focusable" type="text" autocomplete="off" spellcheck="false" placeholder="WORKGROUP, domaine AD…">
+      </label>
+    </div>
+    <label class="smb-field">Mot de passe
+      <input id="smb-pass" class="focusable" type="password" autocomplete="current-password" placeholder="Mot de passe">
+    </label>
+    <p id="smb-status" class="muted"></p>
+    <div class="smb-actions">
+      <button id="smb-save" class="focusable btn-primary btn-lg">Se connecter</button>
+      <button id="smb-clear" class="focusable btn-ghost btn-lg">Effacer</button>
+      <button id="smb-cancel" class="focusable btn-ghost btn-lg">Annuler</button>
+    </div>
+  </div>
+</div>
+
+<!-- Adaptation de la bibliothèque : proposée à la fin d'une synchronisation.
+     Les conversions tournent ensuite en arrière-plan, une par une. -->
+<div id="optimize-dialog" class="smb-dialog hidden" role="dialog" aria-modal="true" aria-labelledby="optimize-title">
+  <div class="smb-card optimize-card">
+    <h2 id="optimize-title">Adapter les vidéos à cette TV</h2>
+    <ul id="optimize-list" class="optimize-list"></ul>
+    <div class="smb-actions">
+      <button id="optimize-start" class="focusable btn-primary btn-lg">Adapter</button>
+      <button id="optimize-later" class="focusable btn-ghost btn-lg">Pas tout de suite</button>
+    </div>
+  </div>
+</div>
+
+<!-- Suivi de l'adaptation : discret, en bas de l'écran, jamais bloquant. -->
+<div id="optimize-panel" class="optimize-panel hidden" aria-live="polite">
+  <div class="optimize-panel-head">
+    <span id="optimize-task">Adaptation…</span>
+    <span id="optimize-count" class="optimize-count"></span>
+  </div>
+  <div class="optimize-bar"><div id="optimize-fill" class="optimize-fill"></div></div>
+  <div class="optimize-panel-foot">
+    <span id="optimize-detail" class="muted"></span>
+    <button id="optimize-cancel" class="focusable optimize-cancel" type="button">Annuler</button>
+  </div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

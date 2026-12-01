@@ -1,0 +1,29 @@
+node_modules/
+.freebuff/
+
+# Sorties de build (régénérées)
+app/www/
+app/android/.gradle/
+app/android/build/
+app/android/app/build/
+app/android/local.properties
+app/android/app/src/main/assets/public/
+app/android/app/src/main/assets/capacitor.config.json
+app/android/app/src/main/assets/capacitor.plugins.json
+builds/web/
+builds/*.apk
+
+# Clé de signature : jamais versionnée
+builds/keystore/
+
+# FFmpeg wasm (~31 Mo) : téléchargé par builds/scripts/vendor-ffmpeg.sh
+app/vendor/
+
+# Anciens artefacts de test
+make_harness.py
+shot-01-grille.png
+
+# Sorties Gradle
+build/
+.gradle/
+*.hprof

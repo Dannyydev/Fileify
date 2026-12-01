@@ -1,0 +1,13 @@
+{
+  "name": "fileify-ffmpeg",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plugin natif Fileify : FFmpeg embarqué (AAR) pour conversion audio et downscale vidéo sur Android TV.",
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "main": "src/index.js",
+  "types": "src/definitions.d.ts"
+}

@@ -1,0 +1,19 @@
+{
+  "name": "fileify-app",
+  "version": "1.1.9",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "cap:add": "npx cap add android",
+    "cap:sync": "npx cap sync android",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  },
+  "dependencies": {
+    "fileify-ffmpeg": "file:../builds/native/fileify-ffmpeg"
+  }
+}

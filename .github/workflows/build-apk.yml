@@ -1,0 +1,68 @@
+name: Build Android APK
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # `secrets` n'est pas utilisable dans un `if` : on passe par une variable
+    # d'environnement calculée au niveau du job.
+    env:
+      HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+
+      # La clé de signature n'est pas dans le dépôt : elle vit dans les
+      # secrets. Sans elle, l'APK serait signé avec la clé de debug du runner —
+      # une signature différente à chaque build, donc AUCUNE mise à jour
+      # installable par-dessus la version précédente.
+      - name: Préparer la clé de signature
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          mkdir -p builds/keystore
+          echo "$KEYSTORE_BASE64" | base64 -d > builds/keystore/fileify-release.jks
+          {
+            echo "storeFile=fileify-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > builds/keystore/keystore.properties
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Build APK
+        run: bash builds/scripts/build-android.sh
+
+      - name: Vérifier la signature
+        run: |
+          APK=$(ls builds/*.apk | head -1)
+          "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$APK" | head -3
+
+      # Release uniquement si l'APK est signé avec la vraie clé.
+      - name: Publier la release
+        if: env.HAS_KEYSTORE == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: builds/*.apk
+          generate_release_notes: true
+
+      # Sinon : APK conservé comme artefact du workflow, jamais publié.
+      - name: Conserver l'APK (non signé pour la distribution)
+        if: env.HAS_KEYSTORE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fileify-apk
+          path: builds/*.apk
