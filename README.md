@@ -1,7 +1,5 @@
 <div align="center">
 
-<img src="docs/logo.png" width="130" alt="Fileify">
-
 # Fileify
 
 ### Votre collection de films et de séries, sur grand écran.

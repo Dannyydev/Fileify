@@ -1,6 +1,14 @@
 node_modules/
 .freebuff/
 
+# Le dépôt public ne contient pas le code source : il reste sur la machine et
+# n'est publié que sous forme d'APK dans les releases.
+app/
+builds/
+docs/
+ARCHITECTURE.md
+.github/workflows/
+
 # Sorties de build (régénérées)
 app/www/
 app/android/.gradle/
