@@ -35,3 +35,7 @@ shot-01-grille.png
 build/
 .gradle/
 *.hprof
+
+# Consignes de développement : uniquement en local, jamais dans le dépôt
+# public. Le fichier reste à la racine pour les agents.
+AGENTS.md
