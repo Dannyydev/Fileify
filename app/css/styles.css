@@ -272,6 +272,10 @@ h2{font-size:1.8rem;font-weight:700;letter-spacing:-.025em;line-height:1.08}
 .card:focus,.card.is-focused{outline:none;z-index:3;border-color:rgba(255,255,255,.5);background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.055) 48%,rgba(255,255,255,.02));box-shadow:0 0 0 2px rgba(255,255,255,.92),0 12px 24px -16px rgba(0,0,0,.9)}
 .card img{position:relative;z-index:1;width:100%;aspect-ratio:2/3;object-fit:cover;object-position:center 20%;display:block;border-radius:.78rem;border:1px solid rgba(255,255,255,.09);box-shadow:0 8px 16px -12px rgba(0,0,0,.85)}
 .card:focus img,.card.is-focused img{border-color:rgba(255,255,255,.35);box-shadow:0 10px 22px -16px rgba(0,0,0,.9)}
+/* Fond typographique sous l'affiche distante (voir cardShell) : mêmes cotes
+   que l'image, pour que l'affiche le recouvre exactement une fois chargée. */
+.card img.card-art{position:absolute;left:.4rem;top:.4rem;/* Largeur imposée : sans elle, le SVG garde sa taille intrinsèque
+   (600×900) et déborde de la carte. */width:calc(100% - .8rem);height:auto;aspect-ratio:2/3;object-fit:cover;border-radius:.78rem;border:1px solid rgba(255,255,255,.09);box-shadow:none;z-index:0}
 
 /* Survol / focus d'une affiche dans une grille : elle se soulève et gagne un
    anneau clair. Pas de `filter` ni d'assombrissement des voisines : chacun

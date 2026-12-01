@@ -302,10 +302,22 @@ export async function primeDecodeCache(items) {
     const key = decodeKeyOf(m);
     if (seen.has(key)) continue;
     seen.add(key);
-    jobs.push(canDecodeMedia(m));
+    jobs.push(m);
     if (jobs.length >= 24) break;
   }
-  if (jobs.length) await Promise.all(jobs);
+  // 4 à la fois, et jamais pendant une séance : ces questions passent par le
+  // pont natif, la même file que l'ouverture du lecteur. Partir 24 requêtes
+  // d'un coup juste avant un appui sur Lecture retardait playerOpen.
+  let next = 0;
+  const playerBusy = () => typeof document !== "undefined"
+    && document.body.classList.contains("player-open");
+  const worker = async () => {
+    while (next < jobs.length) {
+      if (playerBusy()) return;
+      await canDecodeMedia(jobs[next++]);
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
 }
 
 /** Vrai si le tag HDR est supporté (ou si on ne sait pas -> on l'affiche). */

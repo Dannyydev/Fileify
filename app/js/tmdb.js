@@ -207,7 +207,9 @@ async function fetchSearch(query, year, token, language) {
 // anciennes images basse résolution.
 const SCREEN_DPR = typeof window !== "undefined" ? Number(window.devicePixelRatio) || 1 : 1;
 export const POSTER_SIZE = SCREEN_DPR >= 3 ? "w780" : SCREEN_DPR >= 2 ? "w500" : "w342";
-export const BACKDROP_SIZE = SCREEN_DPR >= 2 ? "original" : "w780";
+// Les fonds ne dépassent pas w1280 : un « original » pèse plusieurs Mo et
+// saturait le réseau des TV au moment d'ouvrir une fiche.
+export const BACKDROP_SIZE = "w1280";
 export const PROFILE_SIZE = SCREEN_DPR >= 3 ? "original" : "w342";
 
 export function posterUrl(path, size = POSTER_SIZE) { return path ? `${IMG}/${size}${path}` : ""; }
@@ -292,7 +294,8 @@ export async function searchMovie(fileName, rawToken, opts = {}) {
     // Taille reconstruite depuis le chemin : une entrée en cache gardait
     // l'URL w342 d'une ancienne session, donc une TV 4K restait floue.
     cached.poster = await getImageUrl(cached.posterPath, posterUrl(cached.posterPath) || cached.poster);
-    cached.backdrop = await getImageUrl(cached.backdropPath, backdropUrl(cached.backdropPath) || cached.backdrop);
+    // Fond : distant ici, téléchargé à l'ouverture de la fiche seulement.
+    cached.backdrop = backdropUrl(cached.backdropPath) || cached.backdrop;
     // Entrées mises en cache avant l'ajout des genres : on les complète une fois.
     if (!cached.genreIds?.length && cached.id) {
       const g = await getGenres(cached.id, token);
@@ -446,7 +449,9 @@ export async function searchMovie(fileName, rawToken, opts = {}) {
     await setCachedMovie(key, movie); // persistant : plus d'appel au prochain lancement
   }
   movie.poster = await getImageUrl(movie.posterPath, movie.poster);
-  movie.backdrop = await getImageUrl(movie.backdropPath, movie.backdrop);
+  // Pas de fond ici : il n'est utile que sur la fiche, et chaque film payait
+  // sinon deux téléchargements pendant la construction de la bibliothèque.
+  movie.backdrop = backdropUrl(movie.backdropPath) || movie.backdrop;
   return movie;
 }
 
@@ -524,7 +529,7 @@ export async function searchSeries(folderName, rawToken, opts = {}) {
   const cached = wantsNext ? null : await getCachedMovie(key);
   if (cached) {
     cached.poster = await getImageUrl(cached.posterPath, posterUrl(cached.posterPath) || cached.poster);
-    cached.backdrop = await getImageUrl(cached.backdropPath, backdropUrl(cached.backdropPath) || cached.backdrop);
+    cached.backdrop = backdropUrl(cached.backdropPath) || cached.backdrop;
     cache.set(key, cached);
     return cached;
   }
@@ -612,7 +617,7 @@ export async function searchSeries(folderName, rawToken, opts = {}) {
     await setCachedMovie(key, show);
   }
   show.poster = await getImageUrl(show.posterPath, show.poster);
-  show.backdrop = await getImageUrl(show.backdropPath, show.backdrop);
+  show.backdrop = backdropUrl(show.backdropPath) || show.backdrop;
   return show;
 }
 

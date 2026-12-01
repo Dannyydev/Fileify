@@ -765,17 +765,20 @@ function metaLine(item) {
  */
 const builtByPath = new Map(); // chemin -> film déjà construit
 
-/** Recharge une affiche stockée en local (blob) sans repasser par TMDB. */
-async function hydrateMovieItem(item) {
+/**
+ * Prépare une fiche SANS aucune requête réseau : affiche et fond distants,
+ * métadonnées reconstruites depuis le nom. C'est ce qui permet d'afficher
+ * l'accueil tout de suite, sans attendre une seule image.
+ */
+function primeMovieItem(item) {
   if (!item) return item;
   // URL reconstruite depuis le chemin, jamais reprise du snapshot : une URL
   // enregistrée par une session précédente est en w342, insuffisante sur 4K.
-  item.poster = item.posterPath
-    ? await getImageUrl(item.posterPath, posterUrl(item.posterPath))
-    : (item.posterRemote || "");
-  item.backdrop = item.backdropPath
-    ? await getImageUrl(item.backdropPath, backdropUrl(item.backdropPath))
-    : (item.backdropRemote || "");
+  item.poster = item.posterPath ? posterUrl(item.posterPath) : (item.posterRemote || "");
+  // Fond : utile seulement sur la fiche, jamais sur la grille. Il reste
+  // distant ici et n'est téléchargé qu'à l'ouverture (plus ~50 fonds et donc
+  // ~50 requêtes en moins à chaque démarrage).
+  item.backdrop = item.backdropPath ? backdropUrl(item.backdropPath) : (item.backdropRemote || "");
   // Ancien snapshot sans media : on reconstruit au moins depuis le nom du
   // fichier. La fiche fera ensuite une lecture ffprobe si nécessaire.
   if (!item.media && (item.file || item.path)) {
@@ -792,12 +795,31 @@ async function hydrateSeriesNode(node) {
     t.poster = t.posterPath
       ? await getImageUrl(t.posterPath, posterUrl(t.posterPath))
       : "";
-    t.backdrop = t.backdropPath
-      ? await getImageUrl(t.backdropPath, backdropUrl(t.backdropPath))
-      : "";
+    // Fond distant : chargé par la fiche / les vignettes d'épisode, pas ici.
+    t.backdrop = t.backdropPath ? backdropUrl(t.backdropPath) : "";
   }
   for (const child of node?.children || []) await hydrateSeriesNode(child);
   return node;
+}
+
+/**
+ * Complète les affiches depuis le cache local, en arrière-plan et sans
+ * bloquer l'affichage : la carte déjà dessinée reçoit le blob seulement si
+ * son image distante n'est pas arrivée. Une vignette qui aurait échoué est
+ * ainsi réparée sans recharger l'accueil.
+ */
+async function warmPosters(items, cards) {
+  await Promise.all((items || []).map(async (it) => {
+    if (!it?.posterPath) return;
+    while (playerIsOpen()) await new Promise((r) => setTimeout(r, 1000));
+    const url = await getImageUrl(it.posterPath, posterUrl(it.posterPath)).catch(() => "");
+    if (!url) return;
+    it.poster = url;
+    const img = cards?.get(it.path)?.querySelector("img");
+    if (img && !(img.complete && img.naturalWidth) && img.getAttribute("src") !== url) {
+      img.src = url;
+    }
+  }));
 }
 
 async function hydrateCachedLibrary(lib) {
@@ -936,6 +958,7 @@ function cardShell({ poster, fallbackPoster, titlePosterUrl, title, meta, onLong
   let sourceIndex = 0;
 
   const img = sources.length ? document.createElement("img") : null;
+  let art = null;
   if (img) {
     img.alt = "";
     // Chargement immédiat : le lazy-load ne déclenchait l'image qu'en
@@ -945,6 +968,17 @@ function cardShell({ poster, fallbackPoster, titlePosterUrl, title, meta, onLong
     // Décodage hors du thread principal : une grille entière d'affiches ne
     // bloque plus la première image au moment où le focus arrive.
     img.decoding = "async";
+    // Affiche typographique derrière l'affiche distante : sur une TV lente,
+    // TMDB peut mettre plusieurs secondes par vignette. La carte montre donc
+    // tout de suite le titre lisible au lieu d'un rectangle noir, puis
+    // l'affiche recouvre ce fond dès qu'elle est décodée.
+    if (/^https?:/.test(sources[0]) && titlePosterUrl) {
+      art = document.createElement("img");
+      art.className = "card-art";
+      art.alt = "";
+      art.src = titlePosterUrl;
+      btn.appendChild(art);
+    }
     img.src = sources[0];
     btn.appendChild(img);
   } else {
@@ -969,6 +1003,13 @@ function cardShell({ poster, fallbackPoster, titlePosterUrl, title, meta, onLong
     sourceIndex++;
     if (sourceIndex < sources.length) {
       img.src = sources[sourceIndex];
+      return;
+    }
+    // L'affiche typographique de fond montre déjà le titre : inutile d'y
+    // superposer une simple initiale. On garde l'image (invisible) pour que
+    // la carte conserve sa hauteur et que l'affiche de fond reste alignée.
+    if (art) {
+      img.style.visibility = "hidden";
       return;
     }
     img.remove();
@@ -1272,10 +1313,11 @@ async function loadCatalogue(cfg) {
     sync.hide();
     catalogueLoading = false;
   }
-  // La bibliothèque vient d'être relue : on propose (sans rien lancer) de
-  // préparer les films que cette TV ne sait pas lire. Ce n'est PAS fait au
-  // démarrage depuis le cache, pour ne pas harceler à chaque allumage.
-  downscaleLibrary();
+  // La préparation 1080p ne démarre JAMAIS toute seule : elle sondait la
+  // bibliothèque entière (90 s de ffprobe SMB) puis lançait des heures
+  // d'encodage avec un service de premier plan et un verrou d'éveil, pendant
+  // que l'utilisateur naviguait ou lançait un film. Elle reste disponible
+  // dans Réglages → Adapter les vidéos à cette TV.
 }
 
 /** Tous les chemins réels de la bibliothèque : films, catégories, épisodes. */
@@ -1316,11 +1358,15 @@ async function loadCatalogueInner(cfg, sync, cached = null, opts = {}) {
       series: cached.lib.series || [],
     };
     builtByPath.clear();
-    const cachedMovies = await Promise.all((cached.movies || []).map(hydrateMovieItem));
-    for (const item of cachedMovies) {
+    // Aucune attente réseau ici : la grille se dessine avec les URL distantes
+    // (ou l'affiche générée) et les blobs IndexedDB arrivent après coup. Avant,
+    // deux requêtes par film (affiche + fond) partaient en parallèle et
+    // l'accueil restait noir tant que la dernière n'était pas revenue.
+    for (const item of cached.movies || []) {
+      primeMovieItem(item);
       if (item?.path) builtByPath.set(item.path, item);
     }
-    await hydrateCachedLibrary(lib);
+    hydrateCachedLibrary(lib).catch(() => {});
   } else {
     // Synchro explicite : on reconstruit les fiches pour prendre en compte
     // un film remplacé ou des métadonnées corrigées. En incrémental, la liste
@@ -1429,6 +1475,10 @@ async function loadCatalogueInner(cfg, sync, cached = null, opts = {}) {
   let nextEntry = 0;
   const worker = async () => {
     for (;;) {
+      // Ne jamais sonder le serveur pendant une séance : les ffprobe SMB et
+      // les appels TMDB continuaient pendant l'ouverture du lecteur et lui
+      // volaient CPU, mémoire et bande passante. On reprend après le film.
+      while (playerIsOpen()) await new Promise((r) => setTimeout(r, 1000));
       const entry = movieEntries[nextEntry++];
       if (!entry) return;
       if (seenPaths.has(entry.path)) continue;
@@ -1514,6 +1564,9 @@ async function loadCatalogueInner(cfg, sync, cached = null, opts = {}) {
     sections.appendChild(categoryShelf);
   }
 
+  // Affiches : le cache local remplace les URL distantes en arrière-plan
+  // (4 téléchargements à la fois), sans jamais retarder l'affichage.
+  warmPosters(movieItems, cardsByPath).catch(() => {});
   refreshHomeNav();
   $("status").textContent = diff.added.length ? `${diff.added.length} nouveau(x)` : "";
 
@@ -2606,7 +2659,7 @@ async function probeLibraryMedia(items) {
     // S'arrêter net au budget : sinon les 6 ouvriers continuaient d'ouvrir
     // 471 fichiers SMB pendant la lecture d'un film et la saturaient
     // (premier plan à 18 s au lieu de 2 s).
-    while (i < todo.length && !probeStop) {
+    while (i < todo.length && !probeStop && !playerIsOpen()) {
       const item = todo[i++];
       try {
         const path = item.file || item.path;
@@ -2654,7 +2707,7 @@ async function adoptPreparedCopies(items) {
   let i = 0;
   let found = 0;
   const worker = async () => {
-    while (i < todo.length) {
+    while (i < todo.length && !playerIsOpen()) {
       const item = todo[i++];
       try {
         const r = await withTimeout(window.FileifyNative?.transcodeVideo?.({
@@ -2875,7 +2928,10 @@ async function startOptimization() {
       onYield: (job) => {
         task.textContent = `En pause · ${job.title}`;
         detail.textContent = "Le film en cours passe avant la conversion";
-        notifyQueue("Conversion en pause · film en cours");
+        // Le service de premier plan tient un verrou d'éveil PARTIAL : le
+        // laisser actif pendant la séance empêche la TV de se reposer et garde
+        // la notification affichée. On le coupe avec la conversion.
+        window.FileifyNative?.stopConversionService?.()?.catch?.(() => {});
       },
       onStart: (job, index, total) => {
         current = index;
@@ -2888,6 +2944,13 @@ async function startOptimization() {
         jobStartAt = Date.now();
         setEta(index, 0, true);
         notifyQueue(`${kind} · ${job.title}`);
+        // La file reprend après une séance : on remet le service (et son
+        // verrou d'éveil) maintenant, pas pendant la lecture.
+        if (filmCount) {
+          window.FileifyNative?.startConversionService?.({
+            text: `${filmCount} film${filmCount > 1 ? "s" : ""} à préparer`,
+          })?.catch?.(() => {});
+        }
         setProgress((index / total) * 100);
       },
       onProgress: (p, info) => {

@@ -1,5 +1,5 @@
 
-export const APP_VERSION = "1.1.9";
+export const APP_VERSION = "1.1.10";
 
 export const TMDB_TOKEN = "75ccb729ba683172a1ff6822ee810a3f";
 

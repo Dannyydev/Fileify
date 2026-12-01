@@ -65,6 +65,41 @@ const imageVariant = (url) => {
   return m ? m[1] : "orig";
 };
 
+// Téléchargements d'affiches : 4 à la fois au maximum. Sans cette limite, un
+// démarrage à froid envoyait une requête par film (affiche + fond) en
+// parallèle : la TV saturait son réseau et son CPU, la grille attendait la
+// dernière image, et les cartes dont la requête échouait restaient noires.
+const IMAGE_PARALLEL = 4;
+const IMAGE_TIMEOUT_MS = 12000;
+let imageSlots = 0;
+const imageWaiters = [];
+const pendingFetches = new Map();
+
+function acquireImageSlot() {
+  return new Promise((resolve) => {
+    if (imageSlots < IMAGE_PARALLEL) { imageSlots += 1; resolve(); return; }
+    imageWaiters.push(resolve);
+  });
+}
+function releaseImageSlot() {
+  const next = imageWaiters.shift();
+  if (next) next(); else imageSlots = Math.max(0, imageSlots - 1);
+}
+
+/** Télécharge un blob avec délai maximal : une requête qui pend ne bloque
+ *  plus indéfiniment la fiche (et donc l'accueil). */
+async function fetchImageBlob(url) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), IMAGE_TIMEOUT_MS);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return await res.blob();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getImageUrl(path, remoteUrl) {
   if (!path) return "";
   const key = `${path}|${imageVariant(remoteUrl)}`;
@@ -77,21 +112,33 @@ export async function getImageUrl(path, remoteUrl) {
       return url;
     }
   } catch {}
-  // Pas en cache : télécharger une fois, stocker, puis afficher
-  if (remoteUrl) {
+  if (!remoteUrl) return "";
+  // Même affiche demandée deux fois (grille + fiche) : un seul téléchargement.
+  if (pendingFetches.has(key)) return pendingFetches.get(key);
+  const job = (async () => {
+    await acquireImageSlot();
     try {
-      const res = await fetch(remoteUrl);
-      if (res.ok) {
-        const blob = await res.blob();
-        await tx("images", "readwrite", (s) => s.put(blob, key)).catch(() => {});
-        const url = URL.createObjectURL(blob);
-        objectUrls.set(key, url);
-        return url;
+      // Un échec réseau ponctuel (TV lente, Wi-Fi qui vacille) ne doit pas
+      // laisser une vignette vide pour toute la séance : un second essai.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const blob = await fetchImageBlob(remoteUrl);
+          await tx("images", "readwrite", (s) => s.put(blob, key)).catch(() => {});
+          const url = URL.createObjectURL(blob);
+          objectUrls.set(key, url);
+          return url;
+        } catch {
+          if (attempt === 1) return remoteUrl;
+        }
       }
-    } catch {}
-    return remoteUrl; // hors-ligne/cache impossible : on retombe sur l'URL distante
-  }
-  return "";
+      return remoteUrl;
+    } finally {
+      releaseImageSlot();
+      pendingFetches.delete(key);
+    }
+  })();
+  pendingFetches.set(key, job);
+  return job;
 }
 
 // --- Métadonnées lues DANS les fichiers (titre interne + durée) ---
