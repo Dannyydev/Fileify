@@ -8,7 +8,7 @@ Fileify transforme votre TV en une bibliothèque de cinéma
 
 [<img src="https://img.shields.io/badge/T%C3%A9l%C3%A9charger_Fileify-000000?style=for-the-badge&logo=android&logoColor=white" height="44" alt="Télécharger Fileify">](https://github.com/Dannyydev/Fileify/releases/latest)
 
-<sub>Android TV · Google TV</sub>
+<sub>Android TV · Google TV · Fire TV</sub>
 
 </div>
 
@@ -83,7 +83,7 @@ directement depuis l'application.
 
 | Caractéristique | Détail |
 |---|---|
-| Plateforme | Android TV et Google TV (Android 7.0 +) |
+| Plateforme | Android TV, Google TV et Fire TV (Fire OS 6+, Android 7.0+) |
 | Sources | Dossier local, disque, NAS, PC Windows en SMB, serveur DLNA |
 | Bibliothèque | Films, séries, catégories |
 | Lecture | Formats vidéo et audio pris en charge par la TV (Adaptation automatique des fichers non compatible par Fileify) |
