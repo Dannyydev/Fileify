@@ -83,7 +83,7 @@ directement depuis l'application.
 
 | Caractéristique | Détail |
 |---|---|
-| Plateforme | Android TV, Google TV et Fire TV (Fire OS 6+, Android 7.0+) |
+| Plateforme | Android TV, Google TV et Fire TV (Fire OS 6+, Android 7.0+ ; interface avec WebView à jour) |
 | Sources | Dossier local, disque, NAS, PC Windows en SMB, serveur DLNA |
 | Bibliothèque | Films, séries, catégories |
 | Lecture | Formats vidéo et audio pris en charge par la TV (Adaptation automatique des fichers non compatible par Fileify) |
