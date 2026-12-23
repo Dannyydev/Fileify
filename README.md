@@ -43,7 +43,7 @@ Et surtout, avoir une bibliothèque joliment présenté, idéal pour les salles 
 
 Pointez Fileify vers votre dossier de films : l'application reconnaît les
 titres, récupère les affiches et les informations officielles, puis classe
-films, séries et catégories. Vos fichiers restent où ils sont.
+films et séries. Vos fichiers restent où ils sont.
 
 ### Vos fichiers, où qu'ils soient
 
@@ -85,7 +85,7 @@ directement depuis l'application.
 |---|---|
 | Plateforme | Android TV, Google TV et Fire TV (Fire OS 6+, Android 7.0+ ; interface avec WebView à jour) |
 | Sources | Dossier local, disque, NAS, PC Windows en SMB, serveur DLNA |
-| Bibliothèque | Films, séries, catégories |
+| Bibliothèque | Films et séries |
 | Lecture | Formats vidéo et audio pris en charge par la TV (Adaptation automatique des fichers non compatible par Fileify) |
 | Mise à jour | Automatiques |
 
